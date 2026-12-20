@@ -15,6 +15,7 @@ import (
 	mw "github.com/brandon-relentnet/nationcam/api/internal/middleware"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
+	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -103,6 +104,7 @@ func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []
 			WeatherBackfill: weatherBackfill,
 			Directory:       v1Directory(la, c),
 			Resize:          resizeJPEG,
+			Stamp:           stamp.Compose,
 			Still: func(ctx context.Context, id int32, width int) ([]byte, error) {
 				img, err := privateStill(ctx, pgHLSStore{pool}, c, v1StillClient, id, width)
 				return []byte(img), err

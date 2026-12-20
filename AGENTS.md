@@ -2475,8 +2475,8 @@ in memory, at read.
   whenever an Open-Meteo reading does. A value the source did not give is
   not drawn (a station that reports no precipitation says nothing about
   rain).
-- **Not here**: the strip printed on a downloaded photo (phase 4.4, which
-  composes it in `handler/snapshot.go` from `Link`'s answer), day summaries.
+- **Not here**: day summaries. The strip printed on a downloaded photo is
+  "The stamped download" below.
   No row is ever written by this step; rows filled in later come from "Gap
   fill and staff backfill" and show as "Filled in later from …".
 - **Deploy order**: api first, then web-next. An older API ignores
@@ -2489,6 +2489,45 @@ in memory, at read.
   hour), `apiv1/frames_golden_test.go`, `sql/frame_conditions_test.go`
   (`TEST_DATABASE_URL`); `web-next/src/lib/frameConditions.test.ts` and the
   frame cases in `lib/v1/mappers.test.ts` and `lib/api.test.ts`.
+
+#### The stamped download
+
+DAN-592 (phase 4.4). `get-camera-frame-stamped`,
+`GET /v1/cameras/{camera_id}/frames/{day}/{file}/stamped.jpg` (tag Archive,
+`read:archive`, tokens too, counted like any call), answers one archived
+frame as a JPEG with a strip printed **below** the picture: the canvas grows,
+so the photo and its NationCam watermark are never covered. The member
+camera page's Download (`Lightbox` in `dashboard_.cameras.$videoId.tsx`,
+`fetchStampedFrame` in `lib/api.ts`) saves it, falling back to the plain
+frame when the API answers 404 (an older API during a deploy).
+
+- **Composed at read, nothing stored.** `apiv1/stamp.go` runs `oneCamera`,
+  `mediaAllowed`, `Resolve` (404 for a frame the archive lacks), reads the
+  file, takes its moment from `frameOf` (so the clocks-back hour is right),
+  calls `frameConditions` for that one time (the same three reads) and
+  hands the lines to `Deps.Stamp` (`stamp.Compose`, wired in `router.go`).
+  The archived file is only read.
+- **What it says** (`stampLines`, the one place): the camera's name (bold),
+  `Wed, Jul 1, 2026 · 9:00 AM CDT` on the archive's clock with the zone,
+  then, only when `Link` gave a primary reading, its values and what it is,
+  in the photo viewer's words: `Model reading for 9:00 AM CDT · Weather data
+  by Open-Meteo.com`, `Measured at KMSY, 6 mi away, 8:53 AM CDT`. A value
+  the source did not give is not printed. **Lightning and alerts are never
+  printed**: a line on a photo cannot carry the footnote that satellite
+  lightning is not a safety system. No second logo, no "Overwatch".
+- **No weather is not an error**: never recorded, before recording, only gap
+  rows, all get the strip with name, date and time.
+- **Drawing** is `internal/stamp` (pure Go, no CGO): the Go fonts from
+  `golang.org/x/image/font/gofont` (BSD, `internal/stamp/FONT-LICENSE`),
+  type sized from the frame's width (`TextSize`: width / 48, at least 12px),
+  long lines wrapped at ` · `, JPEG quality 85. It knows nothing of cameras
+  or weather.
+- **Tests**: `internal/stamp/stamp_test.go` (photo untouched, scaling 640 to
+  4320, wrapping, cutting), `apiv1/stamp_test.go` (the wording exactly, a
+  golden image `testdata/golden/stamped_frame.png` compared with a small
+  tolerance, `UPDATE_GOLDEN=1` rewrites it; access, frozen, no conditions,
+  the reads, a bad file, the spec), the `fetchStampedFrame` case in
+  `web-next/src/lib/api.test.ts`.
 
 ### Site history and weather days
 
