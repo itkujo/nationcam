@@ -1446,6 +1446,37 @@ export async function fetchStampedFrame(
   throw new Error(`image: ${res.status}`)
 }
 
+/**
+ * One public camera's archived still with the stamp printed below it
+ * (camera, date, time with the zone, and the recorded weather when there is
+ * one: `get-catalogue-camera-frame-stamped`, DAN-634), as a blob for a
+ * download. `frameUrl` is the frame's public `/api/snapshots/{id}/{day}/{HHMM}.jpg`
+ * address; the stamped one is a catalogue path, so it goes through `/_site`.
+ * Any failure (an older API without the operation during a deploy, a stamp
+ * that could not be drawn) saves the plain frame instead; only a plain frame
+ * that fails too is an error.
+ */
+export async function fetchPublicStampedFrame(
+  stateSlug: string,
+  sublocationSlug: string,
+  cameraSlug: string,
+  frameUrl: string,
+): Promise<Blob> {
+  const [day, file] = frameUrl.split('?')[0].split('/').slice(-2)
+  try {
+    const res = await catalogueFetch(
+      `/catalogue/cameras/${enc(stateSlug)}/${enc(sublocationSlug)}/${enc(cameraSlug)}/frames/${enc(day)}/${enc(file)}/stamped.jpg`,
+      { headers: { Accept: 'image/jpeg' } },
+    )
+    if (res.ok) return await res.blob()
+  } catch {
+    /* the plain frame below */
+  }
+  const res = await fetch(frameUrl)
+  if (!res.ok) throw new Error(`image: ${res.status}`)
+  return res.blob()
+}
+
 /** Days with archived stills of a camera the caller can view, newest first;
  *  [] on failure. */
 export async function fetchPrivateFrameDays(

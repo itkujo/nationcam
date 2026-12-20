@@ -15,6 +15,12 @@ import type { DayDirection } from '@/lib/archiveDays'
 import { afterLoadIdle } from '@/lib/afterLoadIdle'
 import { archiveStill } from '@/lib/stills'
 import {
+  DRAG_THUMB_MS,
+  pickPreview,
+  previewCandidates,
+  wantedPaths,
+} from '@/lib/archivePreview'
+import {
   THUMB_WINDOW_RADIUS,
   THUMB_WINDOW_WHOLE,
   clampFrameIndex,
@@ -24,8 +30,9 @@ import {
 } from '@/lib/thumbWindow'
 import { minutesOf } from '@/lib/archiveTimeline'
 import { SCRUB_SETTLE_MS } from '@/lib/settle'
-import { usePrivateImages } from '@/hooks/usePrivateImages'
+import { useArchiveImages } from '@/hooks/useArchiveImages'
 import { useSettled } from '@/hooks/useSettled'
+import { useThrottled } from '@/hooks/useThrottled'
 import ArchiveTimeline from '@/components/ArchiveTimeline'
 import { SectionTitle } from '@/components/viewing/Chrome'
 import FrameConditionsRow from '@/components/FrameConditionsRow'
@@ -102,15 +109,32 @@ const DENSE_SPEED = 24
 const DENSE_SPEEDS: ReadonlyArray<number> = [...SPEEDS, DENSE_SPEED]
 const DEFAULT_SPEED = 4
 
-/** While playing, preload this many frames ahead, capped at this many
- *  concurrent image loads. */
+/** Around the position, fetch this many stills ahead and behind at preview
+ *  size (640), so stepping and playback find the next one ready. */
 const PRELOAD_AHEAD = 6
-const MAX_IN_FLIGHT = 10
+const PRELOAD_BEHIND = 1
 
-/** Member mode: around the scrub position, keep this many thumbnails loaded
- *  on each side, and the frame before it at preview size. */
+/** Around the position, keep this many small copies (320) on each side: the
+ *  member strip's thumbnails, and what a drag shows while it moves. The
+ *  public strip's thumbnail row loads its own `<img>`s, so it fetches fewer. */
 const MEMBER_THUMB_RADIUS = 6
-const MEMBER_PREVIEW_BEHIND = 1
+const PUBLIC_THUMB_RADIUS = 2
+
+/** A paused public still on a screen at least this wide shows the frame as
+ *  captured; narrower screens and playback stay on the 640. */
+const WIDE_QUERY = '(min-width: 1024px)'
+
+function useWide(): boolean {
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE_QUERY)
+    setWide(mq.matches)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
 
 /**
  * Turns the strip into the signed-in member's viewer
@@ -137,8 +161,6 @@ export interface MemberStrip {
   getToken: () => Promise<string | null>
   /** The day the frames are from, for labels ("Sat, Sep 26"). */
   dayLabel: string
-  /** Open the selected still full size; adds the control when set. */
-  onOpen?: (frame: StripFrame) => void
   /** "HH:MM" to open at (the nearest still); unset opens at the last one. */
   initialTime?: string | null
   /** Told the selected still's time whenever it changes. */
@@ -156,6 +178,9 @@ interface StripBaseProps {
   /** From the sublocation's weather, e.g. "6:42 AM" — undefined/null skips the mark. */
   sunrise?: string | null
   sunset?: string | null
+  /** Open the selected still in a lightbox (`ArchiveLightbox`); adds the
+   *  "Full size" control over the picture when set. */
+  onOpen?: (frame: StripFrame, index: number) => void
 }
 
 interface PublicStripProps extends StripBaseProps {
@@ -223,18 +248,19 @@ function SnapshotViewer(props: SnapshotStripProps) {
     afterLoadIdle(() => setThumbsReady(true))
   }, [])
 
-  const preloadedRef = useRef<Set<string>>(new Set())
-  const inFlightRef = useRef(0)
-
   const isMember = member != null
   const playable = frames.length >= 2
-  // Member mode: the timeline is being dragged. The images wanted follow the
-  // selection only once the drag rests on a still (or is let go).
+  const wide = useWide()
+  // The timeline (member) or the slider (public) is being dragged. The
+  // preview-size images wanted follow the selection only once the drag rests
+  // on a still (or is let go); meanwhile the small copy of where the drag is
+  // now is asked for a few times a second, and shown.
   const [scrubbing, setScrubbing] = useState(false)
   const loadIndex = clampFrameIndex(
-    useSettled(index, SCRUB_SETTLE_MS, isMember && scrubbing),
+    useSettled(index, SCRUB_SETTLE_MS, scrubbing),
     frames.length,
   )
+  const dragHead = useThrottled(index, DRAG_THUMB_MS, scrubbing)
   const hasYesterday = frames.some((f) => f.yesterday)
 
   // Advance one frame at `speed` fps while playing.
@@ -256,59 +282,29 @@ function SnapshotViewer(props: SnapshotStripProps) {
     }
   }, [playing, index, loop, frames.length])
 
-  // Preload a few frames ahead so playback doesn't stutter, capped at
-  // MAX_IN_FLIGHT concurrent image loads.
-  useEffect(() => {
-    // Member frames need the bearer token: `usePrivateImages` below loads them.
-    if (!playing || isMember) return
-    for (
-      let i = index + 1;
-      i <= Math.min(index + PRELOAD_AHEAD, frames.length - 1);
-      i++
-    ) {
-      const frame = frames[i]
-      if (preloadedRef.current.has(frame.url)) continue
-      if (inFlightRef.current >= MAX_IN_FLIGHT) break
-      preloadedRef.current.add(frame.url)
-      inFlightRef.current += 1
-      const img = new Image()
-      img.onload = img.onerror = () => {
-        inFlightRef.current -= 1
-      }
-      img.src = archiveStill(frame.url, 640)
-    }
-  }, [playing, index, frames, isMember])
-
-  // Member mode: the frames to hold as object URLs — the selected one first,
-  // then the next few at preview size (what the public strip preloads while
-  // playing), then the thumbnails either side of it.
-  const memberPaths: Array<string> = []
-  const heldPreviewRef = useRef<string | null>(null)
-  if (isMember) {
-    const last = frames.length - 1
-    memberPaths.push(archiveStill(frames[loadIndex].url, 640))
-    for (
-      let i = Math.max(0, loadIndex - MEMBER_PREVIEW_BEHIND);
-      i <= Math.min(loadIndex + PRELOAD_AHEAD, last);
-      i++
-    ) {
-      if (i !== loadIndex) memberPaths.push(archiveStill(frames[i].url, 640))
-    }
-    for (
-      let i = Math.max(0, loadIndex - MEMBER_THUMB_RADIUS);
-      i <= Math.min(loadIndex + MEMBER_THUMB_RADIUS, last);
-      i++
-    ) {
-      memberPaths.push(archiveStill(frames[i].url, 320))
-    }
-    // The preview on screen stays wanted until its replacement has loaded.
-    if (heldPreviewRef.current) memberPaths.push(heldPreviewRef.current)
-  }
+  // The stills to hold, decoded, around the position (`wantedPaths`): the
+  // selected one at preview size and its neighbours, the small copies either
+  // side, a moving drag's small copy, the full size of a paused still on a
+  // wide public screen, and the picture on screen until it is replaced.
+  // Members' are fetched with the bearer, public ones as they are.
+  const heldRef = useRef<string | null>(null)
+  const selectedUrl = frames[index].url
+  const wantFull = !isMember && wide && !playing && !scrubbing
+  const paths = wantedPaths({
+    urls: frames.map((f) => f.url),
+    settled: loadIndex,
+    head: dragHead,
+    full: wantFull ? selectedUrl : null,
+    behind: PRELOAD_BEHIND,
+    ahead: PRELOAD_AHEAD,
+    thumbRadius: isMember ? MEMBER_THUMB_RADIUS : PUBLIC_THUMB_RADIUS,
+    held: heldRef.current,
+  })
   const {
-    urls: memberUrls,
-    failed: memberFailed,
-    retry: retryMember,
-  } = usePrivateImages(memberPaths, member?.getToken)
+    urls: imageUrls,
+    failed: imageFailed,
+    retry: retryImage,
+  } = useArchiveImages(paths, member ? { getToken: member.getToken } : 'public')
 
   // A dense day renders only the thumbnails near an anchor (`thumbWindow`):
   // the selected still, or where the row was scrolled to by hand since.
@@ -337,25 +333,28 @@ function SnapshotViewer(props: SnapshotStripProps) {
   const sunsetIndex = nearestFrameIndex(frames, clockMinutes(sunset))
   const selected = frames[index]
 
-  // Member mode: show the selected frame once it has loaded; until then the
-  // previous one stays up, so scrubbing and playback never flash empty.
+  // The picture: the best decoded copy of the selected still (its full
+  // size, 640 or 320); until one is ready the picture already on screen
+  // stays, dimmed and marked as loading, so scrubbing and playback never
+  // flash empty. A still that failed to load must never show as the
+  // previous one under the new time: the failure is shown instead, and
+  // tried once more each time the frame is selected again (and from its
+  // Try again button).
+  const candidates = previewCandidates(selected.url, wantFull)
   const selectedPath = archiveStill(selected.url, 640)
-  if (isMember && memberUrls.has(selectedPath)) {
-    heldPreviewRef.current = selectedPath
-  }
-  // A still that failed to load must never show as the previous one under the
-  // new time: the failure is shown instead, and tried once more each time the
-  // frame is selected again (and from its Retry button).
-  const selectedFailed = isMember && memberFailed.has(selectedPath)
+  const preview = pickPreview(
+    candidates,
+    imageUrls,
+    imageFailed,
+    heldRef.current,
+  )
+  if (preview.path && !preview.stale) heldRef.current = preview.path
+  const selectedFailed = preview.failed
   useEffect(() => {
-    if (isMember) retryMember(selectedPath)
-  }, [isMember, selectedPath, retryMember])
-  const memberPreview = heldPreviewRef.current
-    ? memberUrls.get(heldPreviewRef.current)
-    : undefined
-  // The picture on screen is an earlier still, held while this one loads.
-  const previewStale =
-    isMember && memberPreview != null && heldPreviewRef.current !== selectedPath
+    retryImage(selectedPath)
+  }, [selectedPath, retryImage])
+  const previewUrl = preview.path ? imageUrls.get(preview.path) : undefined
+  const previewStale = preview.stale
 
   // Tell the page which still is selected (the day/time selection lives
   // there, `archiveReducer`).
@@ -372,9 +371,10 @@ function SnapshotViewer(props: SnapshotStripProps) {
   const speeds = frames.length > THUMB_WINDOW_WHOLE ? DENSE_SPEEDS : SPEEDS
   const selectedAlt = `${sublocationName} at ${timeLabel(selected.time)}${selected.yesterday ? ' (yesterday)' : ''}`
 
+  const onOpen = props.onOpen
   function openSelected() {
     setPlaying(false)
-    member?.onOpen?.(selected)
+    onOpen?.(selected, index)
   }
 
   function togglePlay() {
@@ -498,75 +498,54 @@ function SnapshotViewer(props: SnapshotStripProps) {
         className="overflow-hidden rounded-[2px] border border-border bg-surface0"
       >
         <div className="relative aspect-video bg-crust">
-          {!member ? (
-            <picture key={selected.url}>
-              {/* 640 is the widest resized copy; a paused still on a wide
-                  screen gets the frame as captured. Playback stays on 640,
-                  which is what the preloader fetched. */}
-              {!playing && (
-                <source media="(min-width: 1024px)" srcSet={selected.url} />
-              )}
+          {selectedFailed ? (
+            <div
+              role="alert"
+              className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center"
+            >
+              <p className="mb-0 text-sm text-subtext1">
+                The {timeLabel(selected.time)} still could not be loaded.
+              </p>
+              <button
+                type="button"
+                onClick={() => retryImage(selectedPath)}
+                className="rounded-[2px] border border-border px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-surface1"
+              >
+                Try again
+              </button>
+            </div>
+          ) : previewUrl ? (
+            <>
               <img
-                src={archiveStill(selected.url, 640)}
-                alt={selectedAlt}
+                src={previewUrl}
+                alt={previewStale ? '' : selectedAlt}
                 width={PREVIEW_W}
                 height={PREVIEW_H}
-                loading="lazy"
-                className="h-full w-full object-cover"
+                className={`h-full w-full object-cover transition-opacity ${previewStale ? 'opacity-60' : ''}`}
               />
-            </picture>
-          ) : (
-            <>
-              {selectedFailed ? (
-                <div
-                  role="alert"
-                  className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center"
-                >
-                  <p className="mb-0 text-sm text-subtext1">
-                    The {timeLabel(selected.time)} still could not be loaded.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => retryMember(selectedPath)}
-                    className="rounded-[2px] border border-border px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-surface1"
-                  >
-                    Try again
-                  </button>
-                </div>
-              ) : memberPreview ? (
-                <>
-                  <img
-                    src={memberPreview}
-                    alt={previewStale ? '' : selectedAlt}
-                    width={PREVIEW_W}
-                    height={PREVIEW_H}
-                    className={`h-full w-full object-cover transition-opacity ${previewStale ? 'opacity-60' : ''}`}
-                  />
-                  {previewStale && (
-                    <span className="num absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-xs text-white">
-                      <Loader2 size={12} className="animate-spin" /> Loading{' '}
-                      {timeLabel(selected.time)}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-subtext1">
-                  Loading…
-                </div>
-              )}
-              {member.onOpen && !selectedFailed && (
-                <button
-                  type="button"
-                  onClick={openSelected}
-                  aria-label={`Open the ${timeLabel(selected.time)} still full size`}
-                  className="group absolute inset-0 cursor-zoom-in focus:outline-none"
-                >
-                  <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-xs font-medium text-white transition-colors group-hover:bg-black/80 group-focus-visible:ring-2 group-focus-visible:ring-accent">
-                    <Maximize2 size={12} /> Full size
-                  </span>
-                </button>
+              {previewStale && (
+                <span className="num absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-xs text-white">
+                  <Loader2 size={12} className="animate-spin" /> Loading{' '}
+                  {timeLabel(selected.time)}
+                </span>
               )}
             </>
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-subtext1">
+              Loading…
+            </div>
+          )}
+          {onOpen && !selectedFailed && (
+            <button
+              type="button"
+              onClick={openSelected}
+              aria-label={`Open the ${timeLabel(selected.time)} still full size`}
+              className="group absolute inset-0 cursor-zoom-in focus:outline-none"
+            >
+              <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-xs font-medium text-white transition-colors group-hover:bg-black/80 group-focus-visible:ring-2 group-focus-visible:ring-accent">
+                <Maximize2 size={12} /> Full size
+              </span>
+            </button>
           )}
         </div>
 
@@ -643,7 +622,14 @@ function SnapshotViewer(props: SnapshotStripProps) {
                 max={frames.length - 1}
                 step={1}
                 value={index}
-                onChange={(e) => setIndex(Number(e.target.value))}
+                onChange={(e) => {
+                  setPlaying(false)
+                  setIndex(Number(e.target.value))
+                }}
+                onPointerDown={() => setScrubbing(true)}
+                onPointerUp={() => setScrubbing(false)}
+                onPointerCancel={() => setScrubbing(false)}
+                onBlur={() => setScrubbing(false)}
                 className="snapshot-scrubber w-full"
                 aria-label={
                   dayLabel
@@ -740,9 +726,9 @@ function SnapshotViewer(props: SnapshotStripProps) {
                     loading="lazy"
                     className="block h-[54px] w-24 object-cover"
                   />
-                ) : memberUrls.has(archiveStill(frame.url, 320)) ? (
+                ) : imageUrls.has(archiveStill(frame.url, 320)) ? (
                   <img
-                    src={memberUrls.get(archiveStill(frame.url, 320))}
+                    src={imageUrls.get(archiveStill(frame.url, 320))}
                     alt=""
                     width={THUMB_W}
                     height={THUMB_H}

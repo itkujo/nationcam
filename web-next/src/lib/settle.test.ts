@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Settler } from './settle'
-import { PrivateImageCache } from './privateImageCache'
+import { Settler, Throttler } from './settle'
+import { ImageCache } from './imageCache'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -36,7 +36,7 @@ describe('Settler', () => {
 /**
  * The member viewer's load path for a drag (DAN-589): the timeline moves the
  * selection on every pointer move, `useSettled` holds the wanted frames back
- * until the drag rests (this `Settler`), and `PrivateImageCache` fetches what
+ * until the drag rests (this `Settler`), and `ImageCache` fetches what
  * is wanted and aborts what no longer is.
  */
 describe('dragging across a 1,440-still day', () => {
@@ -47,7 +47,7 @@ describe('dragging across a 1,440-still day', () => {
 
   function rig() {
     const loads: Array<{ path: string; signal: AbortSignal }> = []
-    const cache = new PrivateImageCache(
+    const cache = new ImageCache(
       {
         load: (path, signal) => {
           loads.push({ path, signal })
@@ -102,5 +102,34 @@ describe('dragging across a 1,440-still day', () => {
     vi.advanceTimersByTime(200)
     expect(first.every((l) => l.signal.aborted)).toBe(true)
     expect(loads.slice(first.length).every((l) => !l.signal.aborted)).toBe(true)
+  })
+})
+
+describe('Throttler', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('passes the first value at once, then the latest once per interval', () => {
+    const seen: Array<number> = []
+    const t = new Throttler<number>(100, (v) => seen.push(v))
+    for (let i = 0; i < 1440; i++) {
+      t.push(i)
+      vi.advanceTimersByTime(1) // a still passed every millisecond
+    }
+    vi.advanceTimersByTime(200)
+    // 1.44 s of dragging: about 15 values, not 1,440, ending where it ended.
+    expect(seen[0]).toBe(0)
+    expect(seen.length).toBeLessThanOrEqual(16)
+    expect(seen[seen.length - 1]).toBe(1439)
+  })
+
+  it('forgets on cancel', () => {
+    const seen: Array<number> = []
+    const t = new Throttler<number>(100, (v) => seen.push(v))
+    t.push(1)
+    t.push(2)
+    t.cancel()
+    vi.advanceTimersByTime(500)
+    expect(seen).toEqual([1])
   })
 })

@@ -418,6 +418,13 @@ func TestCatalogueStampedFrame(t *testing.T) {
 	if on, _ := os.ReadFile(file); !bytes.Equal(on, pic) {
 		t.Error("the archived frame was changed")
 	}
+	// The website's proxy asks with Accept: application/json by default; the
+	// picture comes back all the same.
+	h := site()
+	h["Accept"] = "application/json"
+	if rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), h, nil); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Errorf("Accept json: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
 	// A signed-in member and an account token may read the catalogue too.
 	if rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), as("bob"), nil); rec.Code != 200 {
 		t.Errorf("signed in: %d", rec.Code)

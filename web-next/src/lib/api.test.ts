@@ -798,6 +798,40 @@ describe('the camera page and Overwatch', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('downloads a public stamped still, or the plain one when it cannot be had', async () => {
+    const frame = '/api/snapshots/7/2026-12-01/0915.jpg'
+    const stamped =
+      '/v1/catalogue/cameras/louisiana/pier/beach-cam/frames/2026-12-01/0915.jpg/stamped.jpg'
+    const jpegOf = (s: string) =>
+      new Response(s, { headers: { 'content-type': 'image/jpeg' } })
+    routes[`GET ${stamped}`] = () => jpegOf('stamped')
+    routes[`GET ${frame}`] = () => jpegOf('plain')
+    const get = () =>
+      api.fetchPublicStampedFrame('louisiana', 'pier', 'beach-cam', frame)
+
+    expect(await (await get()).text()).toBe('stamped')
+    expect(calls.map((c) => c.path)).toEqual([stamped])
+    // As the website, never with a member's bearer.
+    expect(calls[0].headers.get('Authorization')).toBe(SITE)
+    expect(calls[0].headers.get('Accept')).toBe('image/jpeg')
+
+    // An API without the operation, or one that fails: the plain frame.
+    for (const answer of [
+      () => v1err(404, 'not_found', 'not found'),
+      () => v1err(500, 'internal', 'boom'),
+    ]) {
+      calls = []
+      routes[`GET ${stamped}`] = answer
+      expect(await (await get()).text()).toBe('plain')
+      expect(calls.map((c) => c.path)).toEqual([stamped, frame])
+      expect(calls[1].headers.get('Authorization')).toBeNull()
+    }
+
+    // Only when the plain frame fails too is it an error.
+    routes[`GET ${frame}`] = () => new Response('', { status: 404 })
+    await expect(get()).rejects.toThrow('404')
+  })
+
   it('reads the member archive, falling back to empty', async () => {
     routes['GET /v1/cameras/42/frames/days'] = () => ({
       timezone: 'America/Chicago',

@@ -16,6 +16,7 @@ describe('isSitePath', () => {
       '/catalogue/cameras/louisiana/lake-charles/marina-cam-2',
       '/catalogue/cameras/louisiana/lake-charles/marina-cam-2/frames',
       '/catalogue/cameras/louisiana/lake-charles/marina-cam-2/frames/days',
+      '/catalogue/cameras/louisiana/lake-charles/marina-cam-2/frames/2026-12-01/0915.jpg/stamped.jpg',
       '/catalogue/posts',
       '/catalogue/posts/a-note',
       '/catalogue/events',
@@ -25,6 +26,27 @@ describe('isSitePath', () => {
     ]) {
       expect(isSitePath('GET', path), path).toBe(true)
     }
+  })
+
+  it('forwards the stamped still and no other file under a frame', () => {
+    const frame = '/catalogue/cameras/la/pier/cam/frames/2026-12-01/0915.jpg'
+    expect(isSitePath('GET', `${frame}/stamped.jpg`)).toBe(true)
+    expect(isSitePath('POST', `${frame}/stamped.jpg`)).toBe(false)
+    expect(isSitePath('GET', frame)).toBe(false)
+    expect(isSitePath('GET', `${frame}/conditions`)).toBe(false)
+    expect(isSitePath('GET', `${frame}/stamped.png`)).toBe(false)
+    expect(
+      isSitePath(
+        'GET',
+        '/catalogue/cameras/la/pier/cam/frames/../0915.jpg/stamped.jpg',
+      ),
+    ).toBe(false)
+    expect(
+      isSitePath(
+        'GET',
+        '/catalogue/cameras/la/pier/cam/frames/a%2Fb/0915.jpg/stamped.jpg',
+      ),
+    ).toBe(false)
   })
 
   it('forwards the billing config and nothing else of billing', () => {

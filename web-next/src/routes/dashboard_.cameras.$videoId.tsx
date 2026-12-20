@@ -2,18 +2,14 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import {
   CloudSun,
-  Download,
   LayoutGrid,
-  Loader2,
   Pause,
   RefreshCw,
   Snowflake,
   VideoOff,
-  X,
 } from 'lucide-react'
 import type {
   CameraService,
-  Frame,
   MyAccount,
   OwnerVideoStatus,
   Visibility,
@@ -39,12 +35,7 @@ import {
   WorkspacePage,
   crumbLink,
 } from '@/components/owner/Workspace'
-import {
-  fetchMyAccounts,
-  fetchMyVideo,
-  fetchStampedFrame,
-  privateVideoPath,
-} from '@/lib/api'
+import { fetchMyAccounts, fetchMyVideo, privateVideoPath } from '@/lib/api'
 
 /**
  * The page a member opens from /dashboard to watch a camera they can view —
@@ -80,14 +71,6 @@ interface WatchCamera {
   capture_interval_minutes?: number
   account_id?: number | null
   service?: CameraService
-}
-
-/** "14:15" → "2:15 PM". */
-function timeLabel(time: string): string {
-  const [h, m] = time.split(':').map(Number)
-  const period = h >= 12 ? 'PM' : 'AM'
-  const hour12 = h % 12 === 0 ? 12 : h % 12
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`
 }
 
 /* ════════════════════════════════════════════════
@@ -295,7 +278,7 @@ function PrivateCameraPage({ id }: { id: number }) {
               title="Conditions here"
             />
           )}
-          <Archive
+          <MemberArchive
             videoId={camera.video_id}
             title={camera.title}
             every={photoEvery(camera.capture_interval_minutes)}
@@ -436,135 +419,5 @@ function LiveSection({
         </div>
       </div>
     </section>
-  )
-}
-
-/* ════════════════════════════════════════════════
-   Archive — day picker and the still viewer
-   ════════════════════════════════════════════════ */
-
-/** The archive section, with the page's full-size lightbox. */
-function Archive({
-  videoId,
-  title,
-  every,
-}: {
-  videoId: number
-  title: string
-  every: string
-}) {
-  const { getToken } = useAuth()
-  const [open, setOpen] = useState<Frame | null>(null)
-  return (
-    <>
-      <MemberArchive
-        videoId={videoId}
-        title={title}
-        every={every}
-        onOpen={setOpen}
-      />
-      {open && (
-        <Lightbox
-          frame={open}
-          title={title}
-          getToken={getToken}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </>
-  )
-}
-
-/** The full-size frame, fetched with the bearer when opened, with Download. */
-function Lightbox({
-  frame,
-  title,
-  getToken,
-  onClose,
-}: {
-  frame: Frame
-  title: string
-  getToken: () => Promise<string | null>
-  onClose: () => void
-}) {
-  const full = usePrivateImage(frame.url, getToken)
-  const [downloading, setDownloading] = useState(false)
-
-  const download = async () => {
-    setDownloading(true)
-    try {
-      const blob = await fetchStampedFrame(frame.url, await getToken())
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = frame.url.split('/').slice(-3).join('-')
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-    } catch {
-      /* the button simply re-enables */
-    } finally {
-      setDownloading(false)
-    }
-  }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${title} still at ${timeLabel(frame.time)}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-crust/90 p-4"
-      onClick={onClose}
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close"
-        className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-md bg-surface0 text-text"
-      >
-        <X size={18} />
-      </button>
-      <div
-        className="max-h-full max-w-5xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {full.url ? (
-          <img
-            src={full.url}
-            alt={`${title} still at ${timeLabel(frame.time)}`}
-            className="max-h-[85vh] w-auto rounded-lg"
-          />
-        ) : (
-          <p className="mb-0 font-mono text-sm text-subtext1">
-            {full.failed ? 'This still could not be loaded.' : 'Loading…'}
-          </p>
-        )}
-        <div className="mt-2 flex items-center justify-center gap-4 font-mono text-xs text-subtext1">
-          <span className="tabular-nums">{timeLabel(frame.time)}</span>
-          <button
-            type="button"
-            onClick={download}
-            disabled={downloading}
-            className="inline-flex items-center gap-1 font-medium text-accent-ink hover:underline disabled:opacity-50"
-          >
-            {downloading ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : (
-              <Download size={12} />
-            )}
-            Download
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }
