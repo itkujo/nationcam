@@ -1,22 +1,27 @@
 /** How the cache reaches the browser; swapped out in the unit test. */
-export interface PrivateImageCacheDeps {
+export interface ImageCacheDeps {
   /** Fetches one image as a blob (with the bearer token). Rejects on failure.
    *  `signal` is aborted once the image is no longer wanted: the request
    *  should be cancelled then. */
   load: (path: string, signal: AbortSignal) => Promise<Blob>
   createObjectURL: (blob: Blob) => string
   revokeObjectURL: (url: string) => void
+  /** Decodes the image behind an object URL before it counts as ready
+   *  (`img.decode()`), so swapping it onto the screen never shows a blank or
+   *  half-drawn picture. Rejects when the bytes are not a picture. Optional:
+   *  without it an image is ready as soon as it has downloaded. */
+  decode?: (url: string) => Promise<void>
 }
 
 type Entry =
-  | { state: 'pending'; controller: AbortController }
+  | { state: 'pending'; controller: AbortController; url?: string }
   | { state: 'failed' }
   | { state: 'ready'; url: string }
 
 /**
- * A small set of bearer-fetched images held as object URLs, for a viewer that
- * scrubs through many private stills (the member camera page's
- * `SnapshotStrip`). `want()` names the paths needed right now: missing ones
+ * A small set of images held as decoded object URLs, for a viewer that
+ * scrubs through many archived stills (`SnapshotStrip`, public and member,
+ * and `ArchiveLightbox`; the loader decides whether a bearer is sent). `want()` names the paths needed right now: missing ones
  * are fetched, and once the cache holds more than `max` entries the least
  * recently wanted ones are dropped and their object URLs revoked. A path that
  * is still loading when a `want()` no longer names it is dropped at once and
@@ -26,13 +31,13 @@ type Entry =
  * `retry()` or until it is dropped.
  * `dispose()` revokes everything.
  */
-export class PrivateImageCache {
+export class ImageCache {
   /** Insertion order is recency: a wanted path is re-inserted at the end. */
   private entries = new Map<string, Entry>()
   private disposed = false
 
   constructor(
-    private deps: PrivateImageCacheDeps,
+    private deps: ImageCacheDeps,
     private max: number,
     /** Called whenever the set of ready URLs or of failed paths changes. */
     private onChange: () => void,
@@ -57,7 +62,7 @@ export class PrivateImageCache {
     for (const [path, entry] of [...this.entries]) {
       if (entry.state !== 'pending' || wanted.has(path)) continue
       this.entries.delete(path)
-      entry.controller.abort()
+      this.drop(entry)
     }
 
     for (const [path, entry] of this.entries) {
@@ -88,22 +93,36 @@ export class PrivateImageCache {
     const controller = new AbortController()
     const entry: Entry = { state: 'pending', controller }
     this.entries.set(path, entry)
-    this.deps.load(path, controller.signal).then(
-      (blob) => {
-        // Dropped (or disposed) while loading: no object URL to leak.
+    const failed = () => {
+      if (this.entries.get(path) !== entry) return
+      this.entries.set(path, { state: 'failed' })
+      this.onChange()
+    }
+    this.deps.load(path, controller.signal).then((blob) => {
+      // Dropped (or disposed) while loading: no object URL to leak.
+      if (this.entries.get(path) !== entry) return
+      const url = this.deps.createObjectURL(blob)
+      // Held on the pending entry so a drop while decoding revokes it.
+      entry.url = url
+      const decoded = this.deps.decode ? this.deps.decode(url) : null
+      const ready = () => {
         if (this.entries.get(path) !== entry) return
-        this.entries.set(path, {
-          state: 'ready',
-          url: this.deps.createObjectURL(blob),
-        })
+        this.entries.set(path, { state: 'ready', url })
         this.onChange()
-      },
-      () => {
-        if (this.entries.get(path) !== entry) return
-        this.entries.set(path, { state: 'failed' })
-        this.onChange()
-      },
-    )
+      }
+      if (!decoded) return ready()
+      decoded.then(ready, () => {
+        if (this.entries.get(path) === entry) this.deps.revokeObjectURL(url)
+        failed()
+      })
+    }, failed)
+  }
+
+  /** Cancel a load; revoke its object URL if it was being decoded. */
+  private drop(entry: Entry): void {
+    if (entry.state !== 'pending') return
+    entry.controller.abort()
+    if (entry.url) this.deps.revokeObjectURL(entry.url)
   }
 
   /** The object URL for a path, once it has loaded. */
@@ -134,7 +153,7 @@ export class PrivateImageCache {
     this.disposed = true
     for (const entry of this.entries.values()) {
       if (entry.state === 'ready') this.deps.revokeObjectURL(entry.url)
-      if (entry.state === 'pending') entry.controller.abort()
+      if (entry.state === 'pending') this.drop(entry)
     }
     this.entries.clear()
   }

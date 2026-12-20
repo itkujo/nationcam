@@ -346,3 +346,141 @@ func TestStampedFrameInSpec(t *testing.T) {
 		t.Errorf("metadata = %v", op.Get.Metadata)
 	}
 }
+
+// ── The public stamped frame (DAN-634) ──────────────────────────────
+
+// publicStampRig is the stamp rig with the catalogue's view of its cameras:
+// camera 11 (recorded) and 10 (never recorded) public at the pier, 12
+// private, 13 pending. The stamp is recorded as well as drawn.
+func publicStampRig(t *testing.T) (*condRig, *[]stamp.Lines, []byte) {
+	t.Helper()
+	r, pic := newStampRig(t)
+	pier := &fakeLoc{status: "approved", visibility: "public", row: db.ListPublicLocationsV1Row{SublocationID: 7, Name: "Pier", Slug: "pier"}}
+	title := func(id int32) string { return r.store.camera(id).Title }
+	r.store.cat.cams = []fakeCam{
+		pubCam(11, title(11), "active", pier, func(c *fakeCam) { c.row.Slug = "north-gate" }),
+		pubCam(10, title(10), "active", pier, func(c *fakeCam) { c.row.Slug = "south-gate" }),
+		pubCam(12, title(12), "active", pier, func(c *fakeCam) { c.row.Slug = "yard-cam"; c.visibility = "private" }),
+		pubCam(13, title(13), "pending", pier, func(c *fakeCam) { c.row.Slug = "new-cam" }),
+	}
+	var said []stamp.Lines
+	r.h = routerFor(t, Deps{Store: r.store, Snapshots: r.snaps, SiteKey: testSiteKey, Now: func() time.Time { return testNow },
+		Stamp: func(j []byte, l stamp.Lines) ([]byte, error) {
+			said = append(said, l)
+			return stamp.Compose(j, l)
+		}}, &r.api)
+	return r, &said, pic
+}
+
+func publicStampPath(camera, day, file string) string {
+	return "/v1/catalogue/cameras/louisiana/pier/" + camera + "/frames/" + day + "/" + file + "/stamped.jpg"
+}
+
+// The same strip as the member operation, the same picture as its golden,
+// for any credential, cacheable publicly.
+func TestCatalogueStampedFrame(t *testing.T) {
+	r, said, pic := publicStampRig(t)
+	rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), site(), nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if ct, cc := rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"); ct != "image/jpeg" || cc != publicStampCache {
+		t.Errorf("Content-Type %q, Cache-Control %q", ct, cc)
+	}
+	want := r.store.camera(11).Title + "|Wed, Jul 1, 2026 · 9:00 AM CDT|" +
+		"88°F, feels 97°F · Humidity 71% · Wind S 10 mph, gusts 18 · Rain 0.2 in/hr · Visibility 9.9 mi · Partly cloudy|" +
+		"Model reading for 9:00 AM CDT · Weather data by Open-Meteo.com"
+	if len(*said) != 1 || strings.Join((*said)[0], "|") != want {
+		t.Errorf("said %v", *said)
+	}
+	// The picture is the member operation's golden: one composition.
+	got, err := stdjpeg.Decode(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join("testdata", "golden", "stamped_frame.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	golden, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if golden.Bounds() != got.Bounds() {
+		t.Fatalf("size %v, golden %v", got.Bounds(), golden.Bounds())
+	}
+	if d := diff(golden, got, got.Bounds()); d > 0.005 {
+		t.Errorf("%.4f of pixels differ from the member golden", d)
+	}
+	// The archived file is untouched.
+	file, _ := r.snaps.Resolve(archive.KeyOf(11, r.store.camera(11).AccountID), condDay, "0900.jpg")
+	if on, _ := os.ReadFile(file); !bytes.Equal(on, pic) {
+		t.Error("the archived frame was changed")
+	}
+	// The website's proxy asks with Accept: application/json by default; the
+	// picture comes back all the same.
+	h := site()
+	h["Accept"] = "application/json"
+	if rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), h, nil); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Errorf("Accept json: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	// A signed-in member and an account token may read the catalogue too.
+	if rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), as("bob"), nil); rec.Code != 200 {
+		t.Errorf("signed in: %d", rec.Code)
+	}
+}
+
+// No recorded weather is no error: name, date and time.
+func TestCatalogueStampedFrameWithoutConditions(t *testing.T) {
+	r, said, _ := publicStampRig(t)
+	rec := call(t, r.h, http.MethodGet, publicStampPath("south-gate", condDay, "0900.jpg"), site(), nil)
+	if rec.Code != 200 || len(*said) != 1 || strings.Join((*said)[0], "|") != r.store.camera(10).Title+"|Wed, Jul 1, 2026 · 9:00 AM CDT" {
+		t.Errorf("%d %v", rec.Code, *said)
+	}
+}
+
+// Private, pending and unknown cameras: the same 404, and nothing stamped.
+func TestCatalogueStampedFrameNotPublic(t *testing.T) {
+	r, said, _ := publicStampRig(t)
+	unknown := call(t, r.h, http.MethodGet, publicStampPath("nope", condDay, "0900.jpg"), site(), nil)
+	for name, path := range map[string]string{
+		"private":           publicStampPath("yard-cam", condDay, "0900.jpg"),
+		"pending":           publicStampPath("new-cam", condDay, "0900.jpg"),
+		"unknown":           publicStampPath("nope", condDay, "0900.jpg"),
+		"wrong state":       "/v1/catalogue/cameras/texas/pier/north-gate/frames/" + condDay + "/0900.jpg/stamped.jpg",
+		"frame not held":    publicStampPath("north-gate", condDay, "0915.jpg"),
+		"not a frame name":  publicStampPath("north-gate", condDay, "passwd"),
+		"not a day":         publicStampPath("north-gate", "yesterday", "0900.jpg"),
+		"climbing out":      "/v1/catalogue/cameras/louisiana/pier/north-gate/frames/..%2F..%2F10%2F2026-07-01/0900.jpg/stamped.jpg",
+		"no credential 401": "",
+	} {
+		if path == "" {
+			if rec := call(t, r.h, http.MethodGet, publicStampPath("north-gate", condDay, "0900.jpg"), nil, nil); rec.Code != 401 {
+				t.Errorf("no credential: %d", rec.Code)
+			}
+			continue
+		}
+		rec := call(t, r.h, http.MethodGet, path, site(), nil)
+		if rec.Code != 404 || rec.Header().Get("Content-Type") == "image/jpeg" {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
+		if name == "private" || name == "pending" {
+			if decodeError(t, rec).Message != decodeError(t, unknown).Message {
+				t.Errorf("%s answers differently from an unknown camera: %s", name, rec.Body.String())
+			}
+		}
+	}
+	if len(*said) != 0 {
+		t.Errorf("stamped %v", *said)
+	}
+}
+
+func TestCatalogueStampedFrameInSpec(t *testing.T) {
+	r, _, _ := publicStampRig(t)
+	op := r.api.OpenAPI().Paths["/catalogue/cameras/{state_slug}/{location_slug}/{camera_slug}/frames/{day}/{file}/stamped.jpg"]
+	if op == nil || op.Get == nil || op.Get.OperationID != "get-catalogue-camera-frame-stamped" ||
+		op.Get.Tags[0] != tagCatalogue || op.Get.Responses["200"].Content["image/jpeg"] == nil {
+		t.Fatalf("spec: %+v", op)
+	}
+}

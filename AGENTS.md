@@ -1082,12 +1082,13 @@ v1's `camera`/`location` shapes become them.
     still with Refresh, and the archive (`components/owner/MemberArchive.tsx`,
     below), one day at a time, for every camera the member can view, public
     ones included.
-    "Full size" on the still opens a lightbox with Download. A paused or
+    "Full size" on the latest still, and on the archive viewer's picture,
+    opens the shared `ArchiveLightbox` (below) with Download. A paused or
     not-yet-live camera shows a placeholder instead of the player. There is
     no thumbnail grid, and no sunrise/sunset marks (the page has no weather
     for a private location).
   - **`SnapshotStrip` member mode**: the `member` prop (`getToken`,
-    `dayLabel`, optional `onOpen`) makes the strip load its frames with the
+    `dayLabel`) makes the strip load its frames with the
     bearer instead of as plain `<img>` URLs, and drops the section head and
     the public archive link (the page supplies its own). Only frames near
     the scrub position are fetched: the selected one, one behind and six
@@ -1124,17 +1125,18 @@ v1's `camera`/`location` shapes become them.
       search). It is a focusable `role="slider"`; its keys bubble to the
       strip's.
     - **Requests while dragging**: the time shown follows the pointer at
-      once, but the frames wanted (`memberPaths`) follow a settled index
+      once, but the frames wanted (`wantedPaths`) follow a settled index
       (`hooks/useSettled.ts` over `lib/settle.ts`, `SCRUB_SETTLE_MS` 120):
       nothing is asked for until the drag rests or is let go. Playback,
       clicks and keys are not held back. Meanwhile the previous picture
       stays up dimmed with a "Loading 2:15 PM" chip (alt text cleared).
-      `PrivateImageCache` aborts the request of any frame still loading
+      `ImageCache` aborts the request of any frame still loading
       once a `want()` no longer names it (and every one on dispose):
-      `load(path, signal)`. `usePrivateImages` fetches with that signal
-      through its own `fetchPrivateBlob` (the request `fetchPrivateImage`
+      `load(path, signal)`. `useArchiveImages` fetches with that signal
+      through its own `fetchBlob` (the request `fetchPrivateImage`
       makes, plus the signal). `lib/settle.test.ts` drives a drag across a
-      1,440-still day through both.
+      1,440-still day through both. Since DAN-634 the public strip works
+      the same way: see "Smooth scrubbing" below.
     - **Keys** (focus anywhere in the viewer, timeline included): ← / → one
       still, Home / End first / last, Shift + ← / → the previous / next day
       with photos (`onStepDay`); a hint line says so from `sm` up. A day
@@ -1176,7 +1178,7 @@ v1's `camera`/`location` shapes become them.
     `fetchPrivateFrameDays`) and are shown from object URLs
     (`hooks/usePrivateImage.ts`), revoked when the image unmounts, its path
     changes or the still is refreshed. The viewer's many frames go through
-    `hooks/usePrivateImages.ts` over `lib/privateImageCache.ts` (unit
+    `hooks/useArchiveImages.ts` over `lib/imageCache.ts` (unit
     tested): it holds at most 64 object URLs, revokes the least recently
     wanted past that and all of them on unmount (a day change remounts the
     strip), and never creates one for a frame dropped while still loading.
@@ -1184,6 +1186,41 @@ v1's `camera`/`location` shapes become them.
     retried: the strip shows "could not be loaded" with a Try again button
     in place of the previous still, and retries once each time that frame
     is selected again. Never show the previous still under a new time.
+  - **Smooth scrubbing** (DAN-634, every `SnapshotStrip`: the public
+    Archive page, the public camera page and the member page): the strip
+    no longer swaps a plain `<img src>` per position. Every still it shows
+    goes through `useArchiveImages` (members with the bearer, the public
+    `/api/snapshots` frames as they are, `ImageSource`), which fetches,
+    **decodes** (`img.decode()`, `ImageCacheDeps.decode`) and only then
+    reports a picture, so a swap never draws a blank or half-drawn frame.
+    Which stills are wanted and which one is shown are pure,
+    `lib/archivePreview.ts` (unit tested): `wantedPaths` (the selected
+    still's 640, one behind and six ahead at 640, the 320s two (public) or
+    six (member) either side, a moving drag's 320, the full size of a
+    paused public still on a screen 1024px or wider, and the picture on
+    screen; bounded however long the day), `previewCandidates` (full, 640,
+    320) and `pickPreview` (the best decoded copy of the selected still;
+    else its failure; else the picture on screen, dimmed with "Loading
+    2:15 PM"; else nothing). While the slider or the timeline is dragged
+    the drag's 320 is asked for at most every `DRAG_THUMB_MS` (100 ms,
+    `Throttler` in `lib/settle.ts`, `hooks/useThrottled.ts`) and shown, and
+    the 640 replaces it once the drag rests (`useSettled`). The picture box
+    keeps its aspect, so nothing shifts. The public strip's first picture
+    (and its server render) is a plain `<img>` of the 640, as before.
+  - **`ArchiveLightbox`** (DAN-634, `components/ArchiveLightbox.tsx`): the
+    one lightbox both archive pages open, instead of a new tab. A strip's
+    `onOpen(frame, index)` (either mode) adds "Full size" over its
+    picture. Large photo in a fixed 16:9 box (the same image logic, with
+    the full size first), its time and day, previous / next (buttons and
+    ← / →), Download, a close button; Esc, the close button and a click on
+    the backdrop close it. The body's scroll is locked (not moved) while
+    open and the page's selected day and still are not touched, so closing
+    returns to exactly where the viewer was; focus moves to Close, Tab is
+    kept inside, and focus goes back to the opener on close. Download
+    saves `download(frame)` as `stillFileName(title, url)`
+    (`north-gate-2026-07-01-0900.jpg`, `lib/stillDownload.ts`): the member
+    page passes `fetchStampedFrame` with the bearer (`MemberArchive` owns
+    the lightbox now), the public Archive page `fetchPublicStampedFrame`.
 - **Shared UI**: `components/dashboardUi.tsx` holds every building block
   used by more than one panel — `PanelHeader`, `CreatePanel`, `AboutField`,
   `FormField`/`FormFooter`, `ConfirmDeleteDialog`/`ModalShell`, `ToggleRow`,
@@ -2497,9 +2534,22 @@ DAN-592 (phase 4.4). `get-camera-frame-stamped`,
 `read:archive`, tokens too, counted like any call), answers one archived
 frame as a JPEG with a strip printed **below** the picture: the canvas grows,
 so the photo and its NationCam watermark are never covered. The member
-camera page's Download (`Lightbox` in `dashboard_.cameras.$videoId.tsx`,
+camera page's Download (`ArchiveLightbox`, opened by `MemberArchive`;
 `fetchStampedFrame` in `lib/api.ts`) saves it, falling back to the plain
 frame when the API answers 404 (an older API during a deploy).
+
+**The public stamped download** (DAN-634): `get-catalogue-camera-frame-stamped`,
+`GET /v1/catalogue/cameras/{state}/{location}/{camera}/frames/{day}/{file}/stamped.jpg`
+(tag Catalogue, any credential, no sign-in, not a paid setting) answers the
+same picture for a public camera: the camera is found by the public lookup
+(`GetVideoBySlug`, so a private, pending or unknown camera is the same 404)
+and handed to the same `Deps.stampedFrame` the member operation uses (one
+composition, the same golden). `Cache-Control: public, max-age=300`. It is
+in `siteRoutes.ts`, and `/_site` passes the JPEG through as it came (the
+upstream body is streamed, `Content-Type` and `Cache-Control` copied). The
+public Archive page's per-photo download button and its lightbox save it
+through `fetchPublicStampedFrame` (`lib/api.ts`), which falls back to the
+plain frame on any failure (an older API during a deploy).
 
 - **Composed at read, nothing stored.** `apiv1/stamp.go` runs `oneCamera`,
   `mediaAllowed`, `Resolve` (404 for a frame the archive lacks), reads the
@@ -2526,8 +2576,12 @@ frame when the API answers 404 (an older API during a deploy).
   4320, wrapping, cutting), `apiv1/stamp_test.go` (the wording exactly, a
   golden image `testdata/golden/stamped_frame.png` compared with a small
   tolerance, `UPDATE_GOLDEN=1` rewrites it; access, frozen, no conditions,
-  the reads, a bad file, the spec), the `fetchStampedFrame` case in
-  `web-next/src/lib/api.test.ts`.
+  the reads, a bad file, the spec; the public operation: the golden, no
+  conditions, 404 for private, pending and unknown cameras, the spec), the
+  `fetchStampedFrame` and `fetchPublicStampedFrame` cases in
+  `web-next/src/lib/api.test.ts`, `lib/stillDownload.test.ts`,
+  `lib/archivePreview.test.ts`, the decode cases in `lib/imageCache.test.ts`
+  and `Throttler` in `lib/settle.test.ts`.
 
 ### Site history and weather days
 

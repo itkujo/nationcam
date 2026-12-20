@@ -4,8 +4,13 @@ import type { Frame } from '@/lib/types'
 import type { DayDirection } from '@/lib/archiveDays'
 import { NO_SELECTION, adjacentDay, archiveReducer } from '@/lib/archiveDays'
 import { useAuth } from '@/hooks/useAuth'
-import { fetchPrivateFrameDays, fetchPrivateFrames } from '@/lib/api'
+import {
+  fetchPrivateFrameDays,
+  fetchPrivateFrames,
+  fetchStampedFrame,
+} from '@/lib/api'
 import ArchiveCalendar from '@/components/ArchiveCalendar'
+import ArchiveLightbox from '@/components/ArchiveLightbox'
 import SnapshotStrip from '@/components/SnapshotStrip'
 import { WorkspaceSection } from '@/components/owner/Workspace'
 
@@ -25,20 +30,19 @@ function dayLabel(date: string): string {
  * (`SnapshotStrip` in member mode, with its timeline). The open day and the
  * selected still's time live in one reducer here (`archiveReducer`), which
  * the day buttons, the calendar, the viewer's day keys and the viewer itself
- * all go through. The page owns the full-size lightbox (`onOpen`).
+ * all go through. "Full size" opens the day's stills in the shared
+ * `ArchiveLightbox` over the page; its Download saves the stamped photo
+ * (`fetchStampedFrame`, with the bearer).
  */
 export default function MemberArchive({
   videoId,
   title,
   every,
-  onOpen,
 }: {
   videoId: number
   title: string
   /** "Photo every N min", from the camera's capture interval. */
   every: string
-  /** Open a still full size (the page's lightbox). */
-  onOpen: (frame: Frame) => void
 }) {
   const { getToken } = useAuth()
   const [days, setDays] = useState<Array<string> | null>(null)
@@ -56,6 +60,16 @@ export default function MemberArchive({
   } | null>(null)
   // A day stepped from the keyboard: the next viewer takes focus.
   const [keyStep, setKeyStep] = useState(false)
+  // The still open in the lightbox: its day's frames and its place in them.
+  const [open, setOpen] = useState<{
+    frames: Array<Frame>
+    day: string
+    index: number
+  } | null>(null)
+  const download = useCallback(
+    async (frame: Frame) => fetchStampedFrame(frame.url, await getToken()),
+    [getToken],
+  )
 
   // Days with stills, newest first; the newest one opens by default.
   useEffect(() => {
@@ -197,10 +211,12 @@ export default function MemberArchive({
                 key={loaded.day}
                 sublocationName={title}
                 frames={loaded.frames}
+                onOpen={(_, index) =>
+                  setOpen({ frames: loaded.frames, day: loaded.day, index })
+                }
                 member={{
                   getToken,
                   dayLabel: dayLabel(loaded.day),
-                  onOpen,
                   initialTime:
                     loaded.day === selection.day ? selection.time : null,
                   onTimeChange: loadingDay ? undefined : onTimeChange,
@@ -211,6 +227,18 @@ export default function MemberArchive({
             </div>
           )}
         </>
+      )}
+      {open && (
+        <ArchiveLightbox
+          frames={open.frames}
+          index={open.index}
+          onIndex={(index) => setOpen({ ...open, index })}
+          onClose={() => setOpen(null)}
+          title={title}
+          dayLabel={dayLabel(open.day)}
+          source={{ getToken }}
+          download={download}
+        />
       )}
     </WorkspaceSection>
   )

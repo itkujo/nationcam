@@ -56,3 +56,47 @@ export class Settler<T> {
     this.pending = null
   }
 }
+
+/**
+ * Passes on at most one value every `interval` ms: the first at once, then
+ * the latest of each interval at its end (leading and trailing). A moving
+ * drag's position, so the small copy of where it is now is asked for a few
+ * times a second rather than once per still passed.
+ */
+export class Throttler<T> {
+  private handle: unknown = null
+  private pending: { value: T } | null = null
+
+  constructor(
+    private interval: number,
+    private onValue: (value: T) => void,
+    private timers: SettleTimers = browserTimers,
+  ) {}
+
+  push(value: T): void {
+    if (this.handle === null) {
+      this.onValue(value)
+      this.arm()
+    } else {
+      this.pending = { value }
+    }
+  }
+
+  private arm(): void {
+    this.handle = this.timers.set(() => {
+      this.handle = null
+      const pending = this.pending
+      this.pending = null
+      if (pending) {
+        this.onValue(pending.value)
+        this.arm()
+      }
+    }, this.interval)
+  }
+
+  cancel(): void {
+    if (this.handle !== null) this.timers.clear(this.handle)
+    this.handle = null
+    this.pending = null
+  }
+}

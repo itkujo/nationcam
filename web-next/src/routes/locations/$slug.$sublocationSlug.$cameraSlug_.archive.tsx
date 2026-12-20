@@ -1,13 +1,21 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Frame } from '@/lib/types'
 import { buttonClasses } from '@/components/Button'
 import { Select } from '@/components/ui/Field'
-import { fetchCamera, fetchFrames, loadFrameDays, loadFrames } from '@/lib/api'
+import {
+  fetchCamera,
+  fetchFrames,
+  fetchPublicStampedFrame,
+  loadFrameDays,
+  loadFrames,
+} from '@/lib/api'
 import { pageData } from '@/lib/v1/pageData'
 import { SITE_URL, seo } from '@/lib/seo'
 import { archiveStill } from '@/lib/stills'
+import { saveBlob, stillFileName } from '@/lib/stillDownload'
+import ArchiveLightbox from '@/components/ArchiveLightbox'
 import LocationsHeroSection from '@/components/LocationsHeroSection'
 import SnapshotStrip from '@/components/SnapshotStrip'
 import {
@@ -297,6 +305,28 @@ function ArchiveRoute() {
   const newer = dayIndex > 0 ? days[dayIndex - 1] : undefined
   const stepClass = buttonClasses({ variant: 'secondary', size: 'md' })
   const [deckRef, onScreen] = useOnScreen(frames)
+  // The still open in the lightbox, over the page: closing it leaves the
+  // page as it was (scroll, day, the strip's still).
+  const [openIndex, setOpenIndex] = useState<number | null>(null)
+  useEffect(() => setOpenIndex(null), [frames])
+  // The stamped photo (camera, date, time, recorded weather), or the plain
+  // frame when the stamp cannot be had.
+  const stamped = useCallback(
+    (frame: Frame) =>
+      fetchPublicStampedFrame(slug, sublocationSlug, cameraSlug, frame.url),
+    [slug, sublocationSlug, cameraSlug],
+  )
+  const [saving, setSaving] = useState<string | null>(null)
+  const saveStill = async (frame: Frame) => {
+    setSaving(frame.url)
+    try {
+      saveBlob(await stamped(frame), stillFileName(camera.title, frame.url))
+    } catch {
+      /* the button simply re-enables */
+    } finally {
+      setSaving(null)
+    }
+  }
 
   return (
     <div className="wide pb-(--section-y)">
@@ -406,6 +436,7 @@ function ArchiveRoute() {
                     cameraSlug={cameraSlug}
                     dayLabel={dayLabel(selectedDay)}
                     frames={frames}
+                    onOpen={(_, i) => setOpenIndex(i)}
                   />
                 </div>
 
@@ -429,11 +460,11 @@ function ArchiveRoute() {
                           </span>
                         </span>
                       )}
-                      <a
-                        href={frame.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block bg-crust"
+                      <button
+                        type="button"
+                        onClick={() => setOpenIndex(i)}
+                        aria-label={`Open the ${timeLabel(frame.time)} still`}
+                        className="block w-full cursor-zoom-in bg-crust"
                       >
                         <img
                           src={archiveStill(frame.url, 320)}
@@ -443,20 +474,29 @@ function ArchiveRoute() {
                           loading="lazy"
                           className="aspect-video w-full object-cover"
                         />
-                      </a>
+                      </button>
                       <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-2.5">
                         <span className="num text-sm text-text">
                           {timeLabel(frame.time)}
                         </span>
-                        <a
-                          href={frame.url}
-                          download
+                        <button
+                          type="button"
+                          onClick={() => saveStill(frame)}
+                          disabled={saving === frame.url}
                           aria-label={`Download the ${timeLabel(frame.time)} still`}
                           title="Download"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] text-subtext1 transition-colors hover:bg-surface1 hover:text-accent-ink"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] text-subtext1 transition-colors hover:bg-surface1 hover:text-accent-ink disabled:opacity-60"
                         >
-                          <Download size={16} aria-hidden="true" />
-                        </a>
+                          {saving === frame.url ? (
+                            <Loader2
+                              size={16}
+                              className="animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Download size={16} aria-hidden="true" />
+                          )}
+                        </button>
                       </div>
                     </li>
                   ))}
@@ -466,6 +506,18 @@ function ArchiveRoute() {
           </>
         )}
       </div>
+      {openIndex !== null && selectedDay && frames.length > 0 && (
+        <ArchiveLightbox
+          frames={frames}
+          index={Math.min(openIndex, frames.length - 1)}
+          onIndex={setOpenIndex}
+          onClose={() => setOpenIndex(null)}
+          title={camera.title}
+          dayLabel={dayLabel(selectedDay)}
+          source="public"
+          download={stamped}
+        />
+      )}
     </div>
   )
 }

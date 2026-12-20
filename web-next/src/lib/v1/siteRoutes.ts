@@ -26,6 +26,9 @@ const ALLOWED: Record<string, Array<string>> = {
     '/catalogue/cameras/:x/:x/:x',
     '/catalogue/cameras/:x/:x/:x/frames',
     '/catalogue/cameras/:x/:x/:x/frames/days',
+    // One archived still with the stamp printed on it, as a JPEG (DAN-634):
+    // the public Archive page's download. The body is passed on as it came.
+    '/catalogue/cameras/:x/:x/:x/frames/:x/:x/stamped.jpg',
     '/catalogue/posts',
     '/catalogue/posts/:x',
     '/catalogue/events',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PrivateImageCache } from './privateImageCache'
+import { ImageCache } from './imageCache'
 
 /** A cache whose loads resolve only when the test says so. */
 function harness(max: number) {
@@ -12,7 +12,7 @@ function harness(max: number) {
   const revoked: Array<string> = []
   let changes = 0
   let n = 0
-  const cache = new PrivateImageCache(
+  const cache = new ImageCache(
     {
       load: (path) => {
         loads.push(path)
@@ -45,7 +45,7 @@ function harness(max: number) {
   return { cache, loads, live, revoked, settle, changes: () => changes }
 }
 
-describe('PrivateImageCache', () => {
+describe('ImageCache', () => {
   it('fetches each wanted path once and exposes its object URL', async () => {
     const h = harness(4)
     h.cache.want(['a', 'b'])
@@ -131,12 +131,12 @@ describe('PrivateImageCache', () => {
   })
 })
 
-describe('PrivateImageCache cancelling', () => {
+describe('ImageCache cancelling', () => {
   function rig() {
     const signals = new Map<string, AbortSignal>()
     const resolvers = new Map<string, (b: Blob) => void>()
     const made: Array<string> = []
-    const cache = new PrivateImageCache(
+    const cache = new ImageCache(
       {
         load: (path, signal) => {
           signals.set(path, signal)
@@ -184,5 +184,73 @@ describe('PrivateImageCache cancelling', () => {
     r.cache.dispose()
     expect(r.signals.get('a')!.aborted).toBe(true)
     expect(r.signals.get('b')!.aborted).toBe(true)
+  })
+})
+
+describe('ImageCache with decode', () => {
+  function decodeRig() {
+    const blobs = new Map<string, (b: Blob) => void>()
+    const decodes = new Map<string, { ok: () => void; bad: () => void }>()
+    const live = new Set<string>()
+    let n = 0
+    const cache = new ImageCache(
+      {
+        load: (path) =>
+          new Promise<Blob>((resolve) => {
+            blobs.set(path, resolve)
+          }),
+        createObjectURL: () => {
+          const url = `blob:${++n}`
+          live.add(url)
+          return url
+        },
+        revokeObjectURL: (url) => live.delete(url),
+        decode: (url) =>
+          new Promise<void>((ok, bad) => {
+            decodes.set(url, { ok, bad: () => bad(new Error('decode')) })
+          }),
+      },
+      8,
+      () => {},
+    )
+    const flush = async () => {
+      for (let i = 0; i < 4; i++) await Promise.resolve()
+    }
+    return { cache, blobs, decodes, live, flush }
+  }
+
+  it('is ready only once the picture is decoded', async () => {
+    const r = decodeRig()
+    r.cache.want(['a'])
+    r.blobs.get('a')!(new Blob(['x']))
+    await r.flush()
+    expect(r.cache.url('a')).toBeUndefined()
+    r.decodes.get('blob:1')!.ok()
+    await r.flush()
+    expect(r.cache.url('a')).toBe('blob:1')
+  })
+
+  it('reports bytes that do not decode as failed, with nothing leaked', async () => {
+    const r = decodeRig()
+    r.cache.want(['a'])
+    r.blobs.get('a')!(new Blob(['x']))
+    await r.flush()
+    r.decodes.get('blob:1')!.bad()
+    await r.flush()
+    expect(r.cache.failures().has('a')).toBe(true)
+    expect(r.live.size).toBe(0)
+  })
+
+  it('revokes a picture dropped while it decodes', async () => {
+    const r = decodeRig()
+    r.cache.want(['a'])
+    r.blobs.get('a')!(new Blob(['x']))
+    await r.flush()
+    r.cache.want(['b'])
+    expect(r.live.size).toBe(0)
+    r.decodes.get('blob:1')!.ok()
+    await r.flush()
+    expect(r.cache.url('a')).toBeUndefined()
+    expect(r.live.size).toBe(0)
   })
 })
