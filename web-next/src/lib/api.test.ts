@@ -769,6 +769,35 @@ describe('the camera page and Overwatch', () => {
     ])
   })
 
+  it('downloads the stamped frame, or the plain one from an older API', async () => {
+    const frame = '/api/v1/cameras/42/frames/2026-12-01/0400.jpg'
+    const jpegOf = (s: string) =>
+      new Response(s, { headers: { 'content-type': 'image/jpeg' } })
+    routes[`GET ${frame}/stamped.jpg`] = () => jpegOf('stamped')
+    routes[`GET ${frame}`] = () => jpegOf('plain')
+    expect(await (await api.fetchStampedFrame(frame, 'tok')).text()).toBe(
+      'stamped',
+    )
+    expect(calls.map((c) => c.path)).toEqual([`${frame}/stamped.jpg`])
+    expect(calls[0].headers.get('Authorization')).toBe('Bearer tok')
+
+    // An API without the operation: 404, so the plain frame is saved.
+    calls = []
+    routes[`GET ${frame}/stamped.jpg`] = () =>
+      v1err(404, 'not_found', 'not found')
+    expect(await (await api.fetchStampedFrame(frame, 'tok')).text()).toBe(
+      'plain',
+    )
+    expect(calls.map((c) => c.path)).toEqual([`${frame}/stamped.jpg`, frame])
+    expect(calls[1].headers.get('Authorization')).toBe('Bearer tok')
+
+    // Any other refusal is an error, not a silent plain download.
+    calls = []
+    routes[`GET ${frame}/stamped.jpg`] = () => v1err(403, 'forbidden', 'frozen')
+    await expect(api.fetchStampedFrame(frame, 'tok')).rejects.toThrow('403')
+    expect(calls).toHaveLength(1)
+  })
+
   it('reads the member archive, falling back to empty', async () => {
     routes['GET /v1/cameras/42/frames/days'] = () => ({
       timezone: 'America/Chicago',

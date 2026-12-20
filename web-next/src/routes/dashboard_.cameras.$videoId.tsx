@@ -46,7 +46,7 @@ import {
   fetchMyVideo,
   fetchPrivateFrameDays,
   fetchPrivateFrames,
-  fetchPrivateImage,
+  fetchStampedFrame,
   privateVideoPath,
 } from '@/lib/api'
 
@@ -587,7 +587,7 @@ function Lightbox({
   const download = async () => {
     setDownloading(true)
     try {
-      const blob = await fetchPrivateImage(frame.url, await getToken())
+      const blob = await fetchStampedFrame(frame.url, await getToken())
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

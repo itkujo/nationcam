@@ -21,6 +21,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
+	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
 )
 
 // Version is the API's own version, shown in the spec.
@@ -84,6 +85,10 @@ type Deps struct {
 
 	// Resize scales a JPEG down to width pixels wide.
 	Resize func(jpeg []byte, width int) ([]byte, error)
+
+	// Stamp prints the strip of get-camera-frame-stamped below a JPEG
+	// (DAN-592). nil is stamp.Compose.
+	Stamp func(jpeg []byte, lines stamp.Lines) ([]byte, error)
 
 	// Payments is the card-payment seam (DAN-627): the payment provider and
 	// whether its prices were checked. nil, or without a provider, is "card
@@ -246,6 +251,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerPlans(api)
 	registerArchive(api, d)
 	registerFrameConditions(api, d)
+	registerStampedFrame(api, d)
 	registerWebhooks(api, d)
 	registerStaff(api, d)
 	registerCapture(api, d)

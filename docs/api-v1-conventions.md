@@ -1021,10 +1021,12 @@ paying is hidden unless `self_serve` is true.
 | Frames of one day | `GET /cameras/{camera_id}/frames?day=[&include=conditions]` | `read:archive` |
 | One frame (JPEG) | `GET /cameras/{camera_id}/frames/{day}/{file}` | `read:archive` |
 | One frame's conditions | `GET /cameras/{camera_id}/frames/{day}/{file}/conditions` | `read:archive` |
+| One frame stamped with its date, time and weather (JPEG) | `GET /cameras/{camera_id}/frames/{day}/{file}/stamped.jpg` | `read:archive` |
 | The latest still (JPEG) | `GET /cameras/{camera_id}/still.jpg` | `read:archive` |
 
-- The two JPEG operations are the only v1 operations that do not answer in JSON.
-  Use the `url` a frame carries; do not build the address.
+- The three JPEG operations are the only v1 operations that do not answer in JSON.
+  Use the `url` a frame carries; do not build the address (the stamped one is
+  that `url` followed by `/stamped.jpg`).
 
 ### Conditions on frames
 
@@ -1135,6 +1137,35 @@ by time when the frame is read.
   what it always was.
 - **Cost.** A whole day is linked from three reads however many frames it
   has; `get-camera-frame-conditions` is `Cache-Control: private, no-store`.
+
+### The stamped frame
+
+`get-camera-frame-stamped` (DAN-592) answers one archived frame as a JPEG
+with a strip printed **below** the picture: the image is taller by the strip,
+and nothing of the photo or its NationCam watermark is covered. It is what
+the member camera page's Download button saves.
+
+- **What it says.** The camera's name; the date and time the photo was taken
+  on the archive's clock, with the zone (`Wed, Jul 1, 2026 · 9:00 AM CDT`;
+  in the hour the clock is set back the zone tells the two passes apart, and
+  the time is the frame's own `taken_at`); and, when the weather recorder
+  stored one, the **primary** reading `get-camera-frame-conditions` gives:
+  its values (`88°F, feels 97°F · Humidity 71% · Wind S 10 mph, gusts 18 ·
+  Rain 0.2 in/hr · Visibility 9.9 mi · Partly cloudy`) and what it is
+  (`Model reading for 9:00 AM CDT · Weather data by Open-Meteo.com`, or
+  `Measured at KMSY, 6 mi away, 8:53 AM CDT`). A value the source did not
+  give is not printed. Lightning and alerts are never printed.
+- **No weather is not an error.** A frame with nothing recorded (a camera
+  never recorded, a photo from before recording began, a moment with only
+  gap rows) gets the strip with the name, date and time alone.
+- **Size.** The type is sized from the frame's width (about 48 characters
+  across, never under 12px), so the strip reads the same on a 640px and a
+  4320px frame; a line too long for the frame wraps at its ` · ` separators.
+- **Access and cost** are the frame's: `oneCamera`, then the frozen check,
+  then 404 for a frame the archive does not hold. The same three reads as
+  the frame's conditions, plus the file. Not metered differently from any
+  other call. `Cache-Control: private, max-age=300`. Nothing is written:
+  the archived file is unchanged.
 
 ## Site conditions
 
