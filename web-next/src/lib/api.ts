@@ -1426,6 +1426,26 @@ export async function fetchPrivateImage(
   return res.blob()
 }
 
+/**
+ * The archived frame at `frameUrl` (a member frame list's `url`) with the
+ * camera's name, its date and time and the weather recorded for that moment
+ * printed in a strip below it (`get-camera-frame-stamped`, DAN-592): what
+ * the Download button saves. An API older than that operation answers 404,
+ * and then the plain frame is returned instead, so a download still works
+ * while the API and the website are deployed one after the other.
+ */
+export async function fetchStampedFrame(
+  frameUrl: string,
+  token?: string | null,
+): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  const res = await fetch(`${frameUrl.split('?')[0]}/stamped.jpg`, { headers })
+  if (res.ok) return res.blob()
+  if (res.status === 404) return fetchPrivateImage(frameUrl, token)
+  throw new Error(`image: ${res.status}`)
+}
+
 /** Days with archived stills of a camera the caller can view, newest first;
  *  [] on failure. */
 export async function fetchPrivateFrameDays(
