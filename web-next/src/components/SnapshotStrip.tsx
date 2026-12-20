@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
+  Loader2,
   Maximize2,
   Pause,
   Play,
@@ -8,8 +9,9 @@ import {
   Sunrise,
   Sunset,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Frame } from '@/lib/types'
+import type { DayDirection } from '@/lib/archiveDays'
 import { afterLoadIdle } from '@/lib/afterLoadIdle'
 import { archiveStill } from '@/lib/stills'
 import {
@@ -20,7 +22,11 @@ import {
   spacerWidth,
   thumbWindow,
 } from '@/lib/thumbWindow'
+import { minutesOf } from '@/lib/archiveTimeline'
+import { SCRUB_SETTLE_MS } from '@/lib/settle'
 import { usePrivateImages } from '@/hooks/usePrivateImages'
+import { useSettled } from '@/hooks/useSettled'
+import ArchiveTimeline from '@/components/ArchiveTimeline'
 import { SectionTitle } from '@/components/viewing/Chrome'
 import FrameConditionsRow from '@/components/FrameConditionsRow'
 
@@ -63,6 +69,11 @@ function nearestFrameIndex(
     }
   })
   return best
+}
+
+/** Index of the still nearest "HH:MM" (ties to the earlier). */
+function nearestTimeIndex(frames: Array<StripFrame>, time: string): number {
+  return nearestFrameIndex(frames, minutesOf(time)) ?? frames.length - 1
 }
 
 /** "14:15" → "2:15 PM". */
@@ -112,6 +123,15 @@ const MEMBER_PREVIEW_BEHIND = 1
  * `conditions` (the member frame list asked for with them) gets a conditions
  * line under the picture (`FrameConditionsRow`); the public strip never
  * renders one.
+ *
+ * In place of the public strip's range slider it has the archive timeline
+ * (`ArchiveTimeline`, DAN-589): the day from midnight to midnight, dragged
+ * with mouse or finger. While it is dragged the time on screen follows the
+ * pointer at once, but images are asked for only where the drag rests
+ * (`useSettled`), and the requests of frames left behind are aborted
+ * (`PrivateImageCache`). Keys, while focus is in the viewer: ← / → one
+ * still, Home / End the first / last still, Shift + ← / → the previous /
+ * next day with stills (`onStepDay`).
  */
 export interface MemberStrip {
   getToken: () => Promise<string | null>
@@ -119,6 +139,14 @@ export interface MemberStrip {
   dayLabel: string
   /** Open the selected still full size; adds the control when set. */
   onOpen?: (frame: StripFrame) => void
+  /** "HH:MM" to open at (the nearest still); unset opens at the last one. */
+  initialTime?: string | null
+  /** Told the selected still's time whenever it changes. */
+  onTimeChange?: (time: string) => void
+  /** Shift + ← / → asks the page for the previous (-1) / next (+1) day. */
+  onStepDay?: (direction: DayDirection) => void
+  /** Focus the viewer when it mounts (a day stepped from the keyboard). */
+  autoFocus?: boolean
 }
 
 interface StripBaseProps {
@@ -168,7 +196,11 @@ function SnapshotViewer(props: SnapshotStripProps) {
   const { sublocationName, frames, sunrise, sunset, member } = props
   // The one named day the frames are from, when the page says so.
   const dayLabel = member ? member.dayLabel : props.dayLabel
-  const [selection, setIndex] = useState(frames.length - 1)
+  const [selection, setIndex] = useState(() =>
+    member?.initialTime
+      ? nearestTimeIndex(frames, member.initialTime)
+      : frames.length - 1,
+  )
   // A shorter list can arrive without a remount. Use a valid index on this
   // render and forget the old selection so it won't return as the list grows.
   const index = clampFrameIndex(selection, frames.length)
@@ -196,6 +228,13 @@ function SnapshotViewer(props: SnapshotStripProps) {
 
   const isMember = member != null
   const playable = frames.length >= 2
+  // Member mode: the timeline is being dragged. The images wanted follow the
+  // selection only once the drag rests on a still (or is let go).
+  const [scrubbing, setScrubbing] = useState(false)
+  const loadIndex = clampFrameIndex(
+    useSettled(index, SCRUB_SETTLE_MS, isMember && scrubbing),
+    frames.length,
+  )
   const hasYesterday = frames.some((f) => f.yesterday)
 
   // Advance one frame at `speed` fps while playing.
@@ -247,17 +286,17 @@ function SnapshotViewer(props: SnapshotStripProps) {
   const heldPreviewRef = useRef<string | null>(null)
   if (isMember) {
     const last = frames.length - 1
-    memberPaths.push(archiveStill(frames[index].url, 640))
+    memberPaths.push(archiveStill(frames[loadIndex].url, 640))
     for (
-      let i = Math.max(0, index - MEMBER_PREVIEW_BEHIND);
-      i <= Math.min(index + PRELOAD_AHEAD, last);
+      let i = Math.max(0, loadIndex - MEMBER_PREVIEW_BEHIND);
+      i <= Math.min(loadIndex + PRELOAD_AHEAD, last);
       i++
     ) {
-      if (i !== index) memberPaths.push(archiveStill(frames[i].url, 640))
+      if (i !== loadIndex) memberPaths.push(archiveStill(frames[i].url, 640))
     }
     for (
-      let i = Math.max(0, index - MEMBER_THUMB_RADIUS);
-      i <= Math.min(index + MEMBER_THUMB_RADIUS, last);
+      let i = Math.max(0, loadIndex - MEMBER_THUMB_RADIUS);
+      i <= Math.min(loadIndex + MEMBER_THUMB_RADIUS, last);
       i++
     ) {
       memberPaths.push(archiveStill(frames[i].url, 320))
@@ -293,6 +332,7 @@ function SnapshotViewer(props: SnapshotStripProps) {
     row.scrollLeft += box.left - rowBox.left - (rowBox.width - box.width) / 2
   }, [isMember, windowed, index, frames.length])
 
+  const times = useMemo(() => frames.map((f) => f.time), [frames])
   const sunriseIndex = nearestFrameIndex(frames, clockMinutes(sunrise))
   const sunsetIndex = nearestFrameIndex(frames, clockMinutes(sunset))
   const selected = frames[index]
@@ -313,6 +353,22 @@ function SnapshotViewer(props: SnapshotStripProps) {
   const memberPreview = heldPreviewRef.current
     ? memberUrls.get(heldPreviewRef.current)
     : undefined
+  // The picture on screen is an earlier still, held while this one loads.
+  const previewStale =
+    isMember && memberPreview != null && heldPreviewRef.current !== selectedPath
+
+  // Tell the page which still is selected (the day/time selection lives
+  // there, `archiveReducer`).
+  const onTimeChange = member?.onTimeChange
+  useEffect(() => {
+    onTimeChange?.(selected.time)
+  }, [onTimeChange, selected.time])
+
+  // A day stepped from the keyboard remounts the viewer: keep focus in it.
+  const autoFocus = member?.autoFocus
+  useEffect(() => {
+    if (autoFocus) containerRef.current?.focus({ preventScroll: true })
+  }, [autoFocus])
   const speeds = frames.length > THUMB_WINDOW_WHOLE ? DENSE_SPEEDS : SPEEDS
   const selectedAlt = `${sublocationName} at ${timeLabel(selected.time)}${selected.yesterday ? ' (yesterday)' : ''}`
 
@@ -362,6 +418,11 @@ function SnapshotViewer(props: SnapshotStripProps) {
   // inside the strip, and only if we own the key: stopPropagation keeps
   // useArrowKeyNav's prev/next camera shortcuts from also firing.
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (member && handleMemberKey(event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
       return
     }
@@ -378,6 +439,27 @@ function SnapshotViewer(props: SnapshotStripProps) {
       event.stopPropagation()
       stepBy(1)
     }
+  }
+
+  // Member mode's extra keys: Shift + ← / → steps a day, Home / End jump to
+  // the first / last still. True when the key was one of them.
+  function handleMemberKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
+    if (
+      event.shiftKey &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      setPlaying(false)
+      member?.onStepDay?.(event.key === 'ArrowLeft' ? -1 : 1)
+      return true
+    }
+    if (event.shiftKey) return false
+    if (event.key === 'Home' || event.key === 'End') {
+      setPlaying(false)
+      setIndex(event.key === 'Home' ? 0 : frames.length - 1)
+      return true
+    }
+    return false
   }
 
   return (
@@ -452,13 +534,21 @@ function SnapshotViewer(props: SnapshotStripProps) {
                   </button>
                 </div>
               ) : memberPreview ? (
-                <img
-                  src={memberPreview}
-                  alt={selectedAlt}
-                  width={PREVIEW_W}
-                  height={PREVIEW_H}
-                  className="h-full w-full object-cover"
-                />
+                <>
+                  <img
+                    src={memberPreview}
+                    alt={previewStale ? '' : selectedAlt}
+                    width={PREVIEW_W}
+                    height={PREVIEW_H}
+                    className={`h-full w-full object-cover transition-opacity ${previewStale ? 'opacity-60' : ''}`}
+                  />
+                  {previewStale && (
+                    <span className="num absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-[2px] bg-black/70 px-2 py-1 text-xs text-white">
+                      <Loader2 size={12} className="animate-spin" /> Loading{' '}
+                      {timeLabel(selected.time)}
+                    </span>
+                  )}
+                </>
               ) : (
                 <div className="flex h-full items-center justify-center text-sm text-subtext1">
                   Loading…
@@ -531,23 +621,50 @@ function SnapshotViewer(props: SnapshotStripProps) {
                 )}
               </button>
             )}
-            <input
-              type="range"
-              min={0}
-              max={frames.length - 1}
-              step={1}
-              value={index}
-              onChange={(e) => setIndex(Number(e.target.value))}
-              className="snapshot-scrubber w-full"
-              aria-label={
-                dayLabel
-                  ? `Scrub through the stills from ${dayLabel}`
-                  : hasYesterday
-                    ? 'Scrub through the last 24 hours of stills'
-                    : "Scrub through today's stills"
-              }
-            />
+            {member ? (
+              <div className="min-w-0 flex-1">
+                <ArchiveTimeline
+                  times={times}
+                  index={index}
+                  onSelect={(i) => {
+                    setPlaying(false)
+                    setIndex(i)
+                  }}
+                  onScrubStart={() => setScrubbing(true)}
+                  onScrubEnd={() => setScrubbing(false)}
+                  label={`Timeline of ${member.dayLabel}`}
+                  valueText={`${timeLabel(selected.time)}, ${index + 1} of ${frames.length}`}
+                />
+              </div>
+            ) : (
+              <input
+                type="range"
+                min={0}
+                max={frames.length - 1}
+                step={1}
+                value={index}
+                onChange={(e) => setIndex(Number(e.target.value))}
+                className="snapshot-scrubber w-full"
+                aria-label={
+                  dayLabel
+                    ? `Scrub through the stills from ${dayLabel}`
+                    : hasYesterday
+                      ? 'Scrub through the last 24 hours of stills'
+                      : "Scrub through today's stills"
+                }
+              />
+            )}
           </div>
+
+          {member && (
+            <p className="mt-2 mb-0 hidden text-xs text-subtext1 sm:block">
+              <kbd className="num">←</kbd> <kbd className="num">→</kbd> one
+              photo · <kbd className="num">Shift</kbd> +{' '}
+              <kbd className="num">←</kbd> <kbd className="num">→</kbd> one day
+              · <kbd className="num">Home</kbd> <kbd className="num">End</kbd>{' '}
+              first / last
+            </p>
+          )}
 
           {playable && (
             <div className="num mt-2 flex items-center justify-end gap-3 text-xs text-subtext1">

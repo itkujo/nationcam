@@ -130,3 +130,59 @@ describe('PrivateImageCache', () => {
     expect(h.loads).toEqual(['a', 'b'])
   })
 })
+
+describe('PrivateImageCache cancelling', () => {
+  function rig() {
+    const signals = new Map<string, AbortSignal>()
+    const resolvers = new Map<string, (b: Blob) => void>()
+    const made: Array<string> = []
+    const cache = new PrivateImageCache(
+      {
+        load: (path, signal) => {
+          signals.set(path, signal)
+          return new Promise<Blob>((resolve) => resolvers.set(path, resolve))
+        },
+        createObjectURL: () => {
+          made.push('x')
+          return `blob:${made.length}`
+        },
+        revokeObjectURL: () => {},
+      },
+      64,
+      () => {},
+    )
+    return { cache, signals, resolvers, made }
+  }
+
+  it('aborts a load once it is no longer wanted', async () => {
+    const r = rig()
+    r.cache.want(['a', 'b'])
+    r.cache.want(['b', 'c'])
+    expect(r.signals.get('a')!.aborted).toBe(true)
+    expect(r.signals.get('b')!.aborted).toBe(false)
+    expect(r.signals.get('c')!.aborted).toBe(false)
+    r.resolvers.get('a')!(new Blob(['x']))
+    await Promise.resolve()
+    expect(r.made).toHaveLength(0)
+    // Wanted again later: fetched again.
+    r.cache.want(['a'])
+    expect(r.signals.get('a')!.aborted).toBe(false)
+  })
+
+  it('keeps loaded images that are no longer wanted, up to the cap', async () => {
+    const r = rig()
+    r.cache.want(['a'])
+    r.resolvers.get('a')!(new Blob(['x']))
+    await Promise.resolve()
+    r.cache.want(['b'])
+    expect(r.cache.url('a')).toBe('blob:1')
+  })
+
+  it('aborts every load in flight on dispose', () => {
+    const r = rig()
+    r.cache.want(['a', 'b'])
+    r.cache.dispose()
+    expect(r.signals.get('a')!.aborted).toBe(true)
+    expect(r.signals.get('b')!.aborted).toBe(true)
+  })
+})

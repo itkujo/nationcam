@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchPrivateImage } from '@/lib/api'
 import { PrivateImageCache } from '@/lib/privateImageCache'
 
 export interface PrivateImages {
@@ -22,7 +21,7 @@ const NO_FAILURES: ReadonlySet<string> = new Set()
  * most `max` images, revoking the object URLs of the least recently wanted
  * ones, and all of them on unmount. A fetch that fails is reported in
  * `failed` rather than retried silently: the caller shows that and offers
- * `retry`.
+ * `retry`. A fetch whose path is no longer wanted is aborted.
  *
  * `getToken` null turns the hook off (nothing is fetched): `SnapshotStrip` on
  * a public page calls it that way.
@@ -45,9 +44,9 @@ export function usePrivateImages(
     if (!enabled) return
     const cache: PrivateImageCache = new PrivateImageCache(
       {
-        load: async (path) => {
+        load: async (path, signal) => {
           const token = (await getTokenRef.current?.()) ?? null
-          return fetchPrivateImage(path, token)
+          return fetchPrivateBlob(path, token, signal)
         },
         createObjectURL: (blob) => URL.createObjectURL(blob),
         revokeObjectURL: (url) => URL.revokeObjectURL(url),
@@ -77,4 +76,22 @@ export function usePrivateImages(
   }, [])
 
   return { urls, failed, retry }
+}
+
+/**
+ * `fetchPrivateImage` (lib/api.ts) with an abort signal, so a frame the viewer
+ * scrubbed past is cancelled rather than downloaded. The same request: the
+ * bearer header on a browser-facing image path, a blob back, an error for any
+ * status that is not ok.
+ */
+async function fetchPrivateBlob(
+  url: string,
+  token: string | null,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  const res = await fetch(url, { headers, signal })
+  if (!res.ok) throw new Error(`image: ${res.status}`)
+  return res.blob()
 }

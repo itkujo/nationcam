@@ -25,9 +25,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { identityKey } from '@/lib/dashboardNav'
 import { usePrivateImage } from '@/hooks/usePrivateImage'
 import { buttonClasses } from '@/components/Button'
-import Dropdown from '@/components/Dropdown'
+import MemberArchive from '@/components/owner/MemberArchive'
 import SiteConditions from '@/components/site/SiteConditions'
-import SnapshotStrip from '@/components/SnapshotStrip'
 import StreamPlayer from '@/components/StreamPlayer'
 import { StatusPill, VisibilityPill } from '@/components/owner/ownerUi'
 import BillingBanner from '@/components/owner/BillingBanner'
@@ -38,14 +37,11 @@ import {
   WorkspaceLoading,
   WorkspaceNotice,
   WorkspacePage,
-  WorkspaceSection,
   crumbLink,
 } from '@/components/owner/Workspace'
 import {
   fetchMyAccounts,
   fetchMyVideo,
-  fetchPrivateFrameDays,
-  fetchPrivateFrames,
   fetchStampedFrame,
   privateVideoPath,
 } from '@/lib/api'
@@ -55,9 +51,10 @@ import {
  * private ones included (DAN-383). The live player asks for its stream token
  * with the caller's bearer token; the latest still and the archive come from
  * the bearer-authenticated `/private/videos/{id}/…` routes and are shown from
- * object URLs, since an `<img>` cannot send a header. The archive is the
- * public camera page's still viewer (`SnapshotStrip`, in its member mode) over
- * one day at a time. DAN-207's Overwatch links here.
+ * object URLs, since an `<img>` cannot send a header. The archive
+ * (`components/owner/MemberArchive.tsx`) is the public camera page's still
+ * viewer (`SnapshotStrip`, in its member mode, with the timeline) over one day
+ * at a time, with day stepping and a calendar. DAN-207's Overwatch links here.
  *
  * `/dashboard_` (trailing underscore) keeps this route out of the dashboard's
  * layout: it is its own page, at `/dashboard/cameras/$videoId`.
@@ -83,16 +80,6 @@ interface WatchCamera {
   capture_interval_minutes?: number
   account_id?: number | null
   service?: CameraService
-}
-
-/** "2026-09-26" → "Sat, Sep 26" (UTC so the calendar date never shifts). */
-function dayLabel(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
 }
 
 /** "14:15" → "2:15 PM". */
@@ -456,6 +443,7 @@ function LiveSection({
    Archive — day picker and the still viewer
    ════════════════════════════════════════════════ */
 
+/** The archive section, with the page's full-size lightbox. */
 function Archive({
   videoId,
   title,
@@ -463,100 +451,18 @@ function Archive({
 }: {
   videoId: number
   title: string
-  /** "Photo every N min", from the camera's capture interval. */
   every: string
 }) {
   const { getToken } = useAuth()
-  const [days, setDays] = useState<Array<string> | null>(null)
-  const [day, setDay] = useState<string | null>(null)
-  // The frames of `loaded.day`; null while a day's listing is on its way.
-  const [loaded, setLoaded] = useState<{
-    day: string
-    frames: Array<Frame>
-  } | null>(null)
   const [open, setOpen] = useState<Frame | null>(null)
-
-  // Days with stills, newest first; the newest one opens by default.
-  useEffect(() => {
-    const run = { cancelled: false }
-    ;(async () => {
-      const token = await getToken()
-      const list = await fetchPrivateFrameDays(videoId, token)
-      if (run.cancelled) return
-      setDays(list)
-      setDay(list[0] ?? null)
-    })()
-    return () => {
-      run.cancelled = true
-    }
-  }, [videoId])
-
-  useEffect(() => {
-    setLoaded(null)
-    if (!day) return
-    const run = { cancelled: false }
-    ;(async () => {
-      const token = await getToken()
-      // With each still's recorded conditions, shown under the picture.
-      const res = await fetchPrivateFrames(videoId, day, token, true)
-      if (run.cancelled) return
-      setLoaded({ day, frames: res.frames })
-    })()
-    return () => {
-      run.cancelled = true
-    }
-  }, [videoId, day])
-
   return (
-    <WorkspaceSection
-      id="camera-archive"
-      title="Snapshot archive"
-      note={`${every}. Scrub or play through a day; only your team can see them.`}
-      actions={
-        days &&
-        days.length > 0 && (
-          <div className="w-56">
-            <Dropdown
-              label="Day"
-              options={days.map((d) => ({ value: d, label: dayLabel(d) }))}
-              selectedValue={day ?? days[0]}
-              onSelect={(val) => setDay(String(val))}
-            />
-          </div>
-        )
-      }
-    >
-      {days === null ? (
-        <p className="text-subtext0">Loading…</p>
-      ) : days.length === 0 ? (
-        <p className="text-subtext0">
-          No archived stills yet — check back once the camera has been running a
-          while.
-        </p>
-      ) : (
-        <>
-          {!loaded ? (
-            <p className="text-subtext0">Loading…</p>
-          ) : loaded.frames.length === 0 ? (
-            <p className="text-subtext0">
-              No stills were captured on {dayLabel(loaded.day)}.
-            </p>
-          ) : (
-            // Keyed by day: a new day starts the viewer again at its last still.
-            <SnapshotStrip
-              key={loaded.day}
-              sublocationName={title}
-              frames={loaded.frames}
-              member={{
-                getToken,
-                dayLabel: dayLabel(loaded.day),
-                onOpen: setOpen,
-              }}
-            />
-          )}
-        </>
-      )}
-
+    <>
+      <MemberArchive
+        videoId={videoId}
+        title={title}
+        every={every}
+        onOpen={setOpen}
+      />
       {open && (
         <Lightbox
           frame={open}
@@ -565,7 +471,7 @@ function Archive({
           onClose={() => setOpen(null)}
         />
       )}
-    </WorkspaceSection>
+    </>
   )
 }
 
