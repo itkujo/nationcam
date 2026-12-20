@@ -216,6 +216,7 @@ same queries, caches and visibility rule, with v1 names.
 | `get-catalogue-camera` | `GET /catalogue/cameras/{state_slug}/{location_slug}/{camera_slug}` | `{camera, related}`; counts one view |
 | `list-catalogue-camera-frame-days` | `GET .../frames/days` | Days that have archived stills |
 | `list-catalogue-camera-frames` | `GET .../frames?day=YYYY-MM-DD` | One day's stills, default today |
+| `get-catalogue-camera-frame-stamped` | `GET .../frames/{day}/{file}/stamped.jpg` | One still with its date, time and recorded weather printed below it (JPEG); see "The stamped frame" |
 | `list-catalogue-posts` | `GET /catalogue/posts` | Paged; with `camera_id`, `location_id` or `state_id` the newest 3 for it |
 | `get-catalogue-post` | `GET /catalogue/posts/{slug}` | Published only |
 | `list-catalogue-events` | `GET /catalogue/events` | Upcoming; with `camera_id` or `location_id` the next 3 for it |
@@ -1166,6 +1167,12 @@ the member camera page's Download button saves.
   the frame's conditions, plus the file. Not metered differently from any
   other call. `Cache-Control: private, max-age=300`. Nothing is written:
   the archived file is unchanged.
+- **For a public camera** (DAN-634): `get-catalogue-camera-frame-stamped`,
+  `GET /catalogue/cameras/{state_slug}/{location_slug}/{camera_slug}/frames/{day}/{file}/stamped.jpg`,
+  any credential, answers the same picture from the same composition. The
+  camera is looked up as every catalogue read does, so a camera that is
+  private, still in review or unknown is the same 404. `Cache-Control:
+  public, max-age=300`. It is what the public Archive page's Download saves.
 
 ## Site conditions
 

@@ -530,6 +530,17 @@ function SnapshotViewer(props: SnapshotStripProps) {
                 </span>
               )}
             </>
+          ) : !isMember && heldRef.current === null ? (
+            // The first picture of a public strip, before any still has been
+            // fetched (and in the server's render): the browser loads it
+            // itself. Nothing was on screen before it, so nothing flashes.
+            <img
+              src={archiveStill(selected.url, 640)}
+              alt={selectedAlt}
+              width={PREVIEW_W}
+              height={PREVIEW_H}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-subtext1">
               Loading…
