@@ -1,13 +1,17 @@
 /** How the cache reaches the browser; swapped out in the unit test. */
 export interface PrivateImageCacheDeps {
-  /** Fetches one image as a blob (with the bearer token). Rejects on failure. */
-  load: (path: string) => Promise<Blob>
+  /** Fetches one image as a blob (with the bearer token). Rejects on failure.
+   *  `signal` is aborted once the image is no longer wanted: the request
+   *  should be cancelled then. */
+  load: (path: string, signal: AbortSignal) => Promise<Blob>
   createObjectURL: (blob: Blob) => string
   revokeObjectURL: (url: string) => void
 }
 
 type Entry =
-  { state: 'pending' } | { state: 'failed' } | { state: 'ready'; url: string }
+  | { state: 'pending'; controller: AbortController }
+  | { state: 'failed' }
+  | { state: 'ready'; url: string }
 
 /**
  * A small set of bearer-fetched images held as object URLs, for a viewer that
@@ -15,7 +19,9 @@ type Entry =
  * `SnapshotStrip`). `want()` names the paths needed right now: missing ones
  * are fetched, and once the cache holds more than `max` entries the least
  * recently wanted ones are dropped and their object URLs revoked. A path that
- * is dropped while still loading never gets an object URL at all. A path
+ * is still loading when a `want()` no longer names it is dropped at once and
+ * its request aborted (a fast scrub across a day leaves no queue of frames
+ * nobody looks at any more), and never gets an object URL. A path
  * whose load failed is reported by `failures()` and stays failed until
  * `retry()` or until it is dropped.
  * `dispose()` revokes everything.
@@ -47,6 +53,13 @@ export class PrivateImageCache {
       this.start(path)
     }
 
+    // Loads nobody wants any more are cancelled, not left to finish.
+    for (const [path, entry] of [...this.entries]) {
+      if (entry.state !== 'pending' || wanted.has(path)) continue
+      this.entries.delete(path)
+      entry.controller.abort()
+    }
+
     for (const [path, entry] of this.entries) {
       if (this.entries.size <= this.max) break
       if (wanted.has(path)) continue
@@ -72,9 +85,10 @@ export class PrivateImageCache {
   }
 
   private start(path: string): void {
-    const entry: Entry = { state: 'pending' }
+    const controller = new AbortController()
+    const entry: Entry = { state: 'pending', controller }
     this.entries.set(path, entry)
-    this.deps.load(path).then(
+    this.deps.load(path, controller.signal).then(
       (blob) => {
         // Dropped (or disposed) while loading: no object URL to leak.
         if (this.entries.get(path) !== entry) return
@@ -120,6 +134,7 @@ export class PrivateImageCache {
     this.disposed = true
     for (const entry of this.entries.values()) {
       if (entry.state === 'ready') this.deps.revokeObjectURL(entry.url)
+      if (entry.state === 'pending') entry.controller.abort()
     }
     this.entries.clear()
   }

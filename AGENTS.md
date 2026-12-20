@@ -1079,9 +1079,9 @@ v1's `camera`/`location` shapes become them.
     /cameras/{id}` (one call: a member's camera, or any camera for NationCam
     staff; 404 otherwise), else "Camera not found" (a restricted viewer opening an unpicked
     camera lands there too). It shows the live `StreamPlayer`, the latest
-    still with Refresh, and the archive: a day picker over the public camera
-    page's still viewer (`SnapshotStrip` in member mode, below), one day at
-    a time, for every camera the member can view, public ones included.
+    still with Refresh, and the archive (`components/owner/MemberArchive.tsx`,
+    below), one day at a time, for every camera the member can view, public
+    ones included.
     "Full size" on the still opens a lightbox with Download. A paused or
     not-yet-live camera shows a placeholder instead of the player. There is
     no thumbnail grid, and no sunrise/sunset marks (the page has no weather
@@ -1097,6 +1097,49 @@ v1's `camera`/`location` shapes become them.
     last loaded frame until the next arrives, so scrubbing and playback
     never flash empty. Without `member` the strip renders and loads exactly
     as before (plain `/api/snapshots` URLs, no object URLs).
+  - **Archive timeline and day stepping** (DAN-589, member mode only; the
+    public strip keeps its range slider and did not change):
+    - **Day bar** (`MemberArchive.tsx`): previous / next day buttons move
+      to the nearest day that has photos (`adjacentDay`, from
+      `fetchPrivateFrameDays`) and are disabled at either end; between them
+      `ArchiveCalendar.tsx`, a month calendar where days with photos are
+      marked and pickable and every other day is not, its months bounded by
+      the first and last month with photos. While the next day's list
+      loads, the previous day stays on screen (dimmed) so the page does not
+      jump.
+    - **One selection**: the open day and the selected still's time live in
+      `archiveReducer` (`lib/archiveDays.ts`, unit tested); the day
+      buttons, the calendar, the day keys and the strip (`onTimeChange`)
+      all go through it. A new day opens at its last still
+      (`initialTime` null); the same-time lock (DAN-590) and compare
+      (DAN-591) extend this reducer rather than adding state elsewhere.
+    - **Timeline** (`components/ArchiveTimeline.tsx`, maths in
+      `lib/archiveTimeline.ts`, unit tested): replaces the range slider in
+      member mode. The day from midnight to midnight on the archive's
+      clock, hour ticks labelled every six hours, the stretches that have
+      stills drawn lighter (a gap longer than twice the day's usual spacing
+      stays dark), a handle on the selected still. Pointer events with
+      pointer capture and `touch-action: none`, so mouse, pen and finger
+      drag alike; each move selects the still nearest the pointer (binary
+      search). It is a focusable `role="slider"`; its keys bubble to the
+      strip's.
+    - **Requests while dragging**: the time shown follows the pointer at
+      once, but the frames wanted (`memberPaths`) follow a settled index
+      (`hooks/useSettled.ts` over `lib/settle.ts`, `SCRUB_SETTLE_MS` 120):
+      nothing is asked for until the drag rests or is let go. Playback,
+      clicks and keys are not held back. Meanwhile the previous picture
+      stays up dimmed with a "Loading 2:15 PM" chip (alt text cleared).
+      `PrivateImageCache` aborts the request of any frame still loading
+      once a `want()` no longer names it (and every one on dispose):
+      `load(path, signal)`. `usePrivateImages` fetches with that signal
+      through its own `fetchPrivateBlob` (the request `fetchPrivateImage`
+      makes, plus the signal). `lib/settle.test.ts` drives a drag across a
+      1,440-still day through both.
+    - **Keys** (focus anywhere in the viewer, timeline included): ← / → one
+      still, Home / End first / last, Shift + ← / → the previous / next day
+      with photos (`onStepDay`); a hint line says so from `sm` up. A day
+      stepped from the keyboard remounts the strip with `autoFocus`, so
+      focus stays in the viewer.
   - **`SnapshotStrip` on a dense day** (DAN-208; a camera photographed every
     minute has 1,440 stills a day): past 200 stills the thumbnail row
     renders only the 40 either side of an anchor, plus one spacer before and
