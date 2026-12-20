@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/archive"
+	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
 )
 
@@ -141,24 +142,90 @@ type stampedFrameInput struct {
 	File     string `path:"file" doc:"The frame, HHMM.jpg" example:"1430.jpg"`
 }
 
-func registerStampedFrame(api huma.API, d Deps) {
+type catalogueStampedFrameInput struct {
+	StateSlug    string `path:"state_slug" maxLength:"200" doc:"The slug of the state the camera is in" example:"louisiana"`
+	LocationSlug string `path:"location_slug" maxLength:"200" doc:"The slug of the location the camera is at" example:"grand-isle"`
+	CameraSlug   string `path:"camera_slug" maxLength:"200" doc:"The camera's slug" example:"beach-cam"`
+	Day          string `path:"day" doc:"YYYY-MM-DD" example:"2026-12-04"`
+	File         string `path:"file" doc:"The frame, HHMM.jpg" example:"1430.jpg"`
+}
+
+// publicStampCache: a public camera's stamped frame may be cached by anyone,
+// briefly, since a reading filled in later can change what the strip says.
+const publicStampCache = "public, max-age=300"
+
+// stampedFrame is the stamped JPEG of one archived frame of row, the one
+// composition both the member and the public operation answer with. The
+// caller has already decided that its caller may have the frame.
+func (d Deps) stampedFrame(ctx context.Context, row db.ListCamerasV1Row, day, file string) ([]byte, error) {
 	compose := d.Stamp
 	if compose == nil {
 		compose = stamp.Compose
 	}
+	notFound := fail(ctx, http.StatusNotFound, "frame not found")
+	if d.Snapshots == nil {
+		return nil, notFound
+	}
+	// Resolve checks the day and the file against the exact shape the
+	// archive writes, so nothing else reaches the filesystem.
+	path, err := d.Snapshots.Resolve(archive.KeyOf(row.VideoID, row.AccountID), day, file)
+	if err != nil {
+		return nil, notFound
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, notFound
+	}
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		f.Close()
+		return nil, notFound
+	}
+	src, err := io.ReadAll(f)
+	f.Close()
+	if err != nil {
+		return nil, notFound
+	}
+	stem := strings.TrimSuffix(file, ".jpg")
+	if len(stem) != 4 {
+		return nil, notFound
+	}
+	_, at, ok := frameOf(row.VideoID, day, stem[:2]+":"+stem[2:], file, func() (time.Time, bool) { return st.ModTime(), true })
+	if !ok {
+		return nil, notFound
+	}
+	linked, err := d.frameConditions(ctx, row, []time.Time{at})
+	if err != nil {
+		return nil, err
+	}
+	var primary *FrameReading
+	if c := linked[0].conditions; c != nil {
+		primary = c.Primary
+	}
+	out, err := compose(src, stampLines(row.Title, at, primary))
+	if err != nil {
+		slog.Warn("v1 archive: stamp failed", "camera_id", row.VideoID, "day", day, "file", file, "error", err)
+		return nil, fail(ctx, http.StatusInternalServerError, "the frame could not be stamped")
+	}
+	return out, nil
+}
+
+const stampDescription = "The frame as a JPEG with a strip added below the picture (the image grows; nothing of the photo is covered): the camera's name, the date and time it was taken on the archive's clock with the zone, " +
+	"and, when the weather recorder stored a reading for that place and moment, the primary reading's values and what it is " +
+	"(`Model reading for 2:00 PM CDT · Weather data by Open-Meteo.com`, or `Measured at KMSY, 6 mi away, 1:53 PM CDT`). " +
+	"The reading is the one `get-camera-frame-conditions` gives as `primary`; a value the source did not give is not printed, and lightning and alerts are not printed. " +
+	"A frame with no recorded weather gets the strip without it. The archived photo itself is not changed. 404 for a frame the archive does not hold."
+
+func registerStampedFrame(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-camera-frame-stamped",
 		Method:      http.MethodGet,
 		Path:        "/cameras/{camera_id}/frames/{day}/{file}/stamped.jpg",
 		Summary:     "Get one archived frame with its date, time and weather printed on it",
-		Description: "The frame as a JPEG with a strip added below the picture (the image grows; nothing of the photo is covered): the camera's name, the date and time it was taken on the archive's clock with the zone, " +
-			"and, when the weather recorder stored a reading for that place and moment, the primary reading's values and what it is " +
-			"(`Model reading for 2:00 PM CDT · Weather data by Open-Meteo.com`, or `Measured at KMSY, 6 mi away, 1:53 PM CDT`). " +
-			"The reading is the one `get-camera-frame-conditions` gives as `primary`; a value the source did not give is not printed, and lightning and alerts are not printed. " +
-			"A frame with no recorded weather gets the strip without it. The archived photo itself is not changed. 404 for a frame the archive does not hold." + frozenNote,
-		Tags:      []string{"Archive"},
-		Security:  requires(scopeReadArchive),
-		Responses: jpegResponse("The frame with the strip, as a JPEG"),
+		Description: stampDescription + frozenNote,
+		Tags:        []string{"Archive"},
+		Security:    requires(scopeReadArchive),
+		Responses:   jpegResponse("The frame with the strip, as a JPEG"),
 	}, func(ctx context.Context, in *stampedFrameInput) (*jpegOutput, error) {
 		row, err := oneCamera(ctx, d.Store, in.CameraID)
 		if err != nil {
@@ -167,51 +234,43 @@ func registerStampedFrame(api huma.API, d Deps) {
 		if err := d.mediaAllowed(ctx, row); err != nil {
 			return nil, err
 		}
-		notFound := fail(ctx, http.StatusNotFound, "frame not found")
-		if d.Snapshots == nil {
-			return nil, notFound
-		}
-		// Resolve checks the day and the file against the exact shape the
-		// archive writes, so nothing else reaches the filesystem.
-		path, err := d.Snapshots.Resolve(archive.KeyOf(row.VideoID, row.AccountID), in.Day, in.File)
-		if err != nil {
-			return nil, notFound
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, notFound
-		}
-		st, err := f.Stat()
-		if err != nil || st.IsDir() {
-			f.Close()
-			return nil, notFound
-		}
-		src, err := io.ReadAll(f)
-		f.Close()
-		if err != nil {
-			return nil, notFound
-		}
-		stem := strings.TrimSuffix(in.File, ".jpg")
-		if len(stem) != 4 {
-			return nil, notFound
-		}
-		_, at, ok := frameOf(row.VideoID, in.Day, stem[:2]+":"+stem[2:], in.File, func() (time.Time, bool) { return st.ModTime(), true })
-		if !ok {
-			return nil, notFound
-		}
-		linked, err := d.frameConditions(ctx, row, []time.Time{at})
+		out, err := d.stampedFrame(ctx, row, in.Day, in.File)
 		if err != nil {
 			return nil, err
 		}
-		var primary *FrameReading
-		if c := linked[0].conditions; c != nil {
-			primary = c.Primary
-		}
-		out, err := compose(src, stampLines(row.Title, at, primary))
-		if err != nil {
-			slog.Warn("v1 archive: stamp failed", "camera_id", row.VideoID, "day", in.Day, "file", in.File, "error", err)
-			return nil, fail(ctx, http.StatusInternalServerError, "the frame could not be stamped")
-		}
 		return jpeg(out, stampCache), nil
+	})
+
+	// The same picture for a public camera, by its address (DAN-634): what
+	// the public Archive page downloads. The camera is found through the
+	// public lookup, so a private, pending or unknown camera is the same 404.
+	op := catalogueOp("get-catalogue-camera-frame-stamped", http.MethodGet,
+		"/cameras/{state_slug}/{location_slug}/{camera_slug}/frames/{day}/{file}/stamped.jpg",
+		"Get one archived frame of a public camera with its date, time and weather printed on it",
+		stampDescription+" A camera that is not public answers 404, as for one that does not exist.")
+	op.Responses = jpegResponse("The frame with the strip, as a JPEG")
+	huma.Register(api, op, func(ctx context.Context, in *catalogueStampedFrameInput) (*jpegOutput, error) {
+		notFound := fail(ctx, http.StatusNotFound, "camera not found")
+		at := cameraSlugPath{StateSlug: in.StateSlug, LocationSlug: in.LocationSlug, CameraSlug: in.CameraSlug}
+		pub, err := d.Store.GetVideoBySlug(ctx, at.params())
+		if isNotFound(err) {
+			return nil, notFound
+		}
+		if err != nil {
+			return nil, fail(ctx, http.StatusInternalServerError, "camera lookup failed", err)
+		}
+		id := pub.VideoID
+		rows, err := d.Store.ListCamerasV1(ctx, db.ListCamerasV1Params{CameraID: &id, RowLimit: 1})
+		if err != nil {
+			return nil, fail(ctx, http.StatusInternalServerError, "camera lookup failed", err)
+		}
+		if len(rows) == 0 {
+			return nil, notFound
+		}
+		out, err := d.stampedFrame(ctx, rows[0], in.Day, in.File)
+		if err != nil {
+			return nil, err
+		}
+		return jpeg(out, publicStampCache), nil
 	})
 }
