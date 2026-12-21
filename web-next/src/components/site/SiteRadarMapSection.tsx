@@ -48,7 +48,7 @@ export default function SiteRadarMapSection({
 
   const { grid, site, scale } = data.radar
   return (
-    <WorkspaceSection id="site-radar" title="Radar">
+    <WorkspaceSection id="site-radar" title="Weather map">
       <div ref={place}>
         {Card ? (
           // Another place, or other colours, is another map.
@@ -61,7 +61,7 @@ export default function SiteRadarMapSection({
           <div
             className="flex h-[460px] items-center justify-center rounded-xl border border-border bg-[#191d24] sm:h-[540px] xl:h-[620px]"
             role="status"
-            aria-label="Loading the radar map"
+            aria-label="Loading the weather map"
           >
             <Loader2
               size={18}

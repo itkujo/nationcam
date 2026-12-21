@@ -20,10 +20,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { WeatherFetch } from '@/lib/baseMap'
 import type { SiteRadarMap } from '@/lib/types'
+import type { MapView } from '@/lib/mapView'
 import { RadarLayer } from '@/components/site/radarLayer'
 import { WindColorLayer } from '@/components/weather/windColorLayer'
 import { WindLayer } from '@/components/weather/windLayer'
 import { useSiteWind } from '@/hooks/useSiteWind'
+import { mapView } from '@/lib/mapView'
 import { fetchPrivateImage } from '@/lib/api'
 import {
   MAP_CREDIT,
@@ -152,7 +154,7 @@ const mapButton =
  * Radar on a real map (DAN-646): our own base map, NOAA's echoes smoothed
  * over it, the site and its rings, and the last hour as a blended loop. Where
  * the weather service has the wind of now for the site, a switch shows that
- * instead (DAN-652).
+ * instead (DAN-652), and opens on it (DAN-657).
  * Loaded only when the card comes near the screen, since the map library is
  * large. Everything it asks for is ours: this page's own address, and the
  * weather service for the ground (lib/baseMap.ts). `onFail` is called when
@@ -194,8 +196,11 @@ export default function RadarMap({
   const [onScreen, setOnScreen] = useState(true)
 
   const { site, grid, scale } = radar
-  const [mode, setMode] = useState<'radar' | 'wind'>('radar')
-  const wind = useSiteWind(site, askWeather, mode === 'wind')
+  // What someone clicked; until then the view is the default (DAN-657).
+  const [picked, setMode] = useState<MapView | null>(null)
+  // The wind's picture is fetched at once, unless the radar was chosen.
+  const wind = useSiteWind(site, askWeather, picked !== 'radar')
+  const mode = mapView(picked, { offered: wind.offered, ready: !!wind.shown })
   // A feed that goes away takes the page back to the radar.
   const windy = mode === 'wind' && wind.offered
   const home = () => {
@@ -445,7 +450,7 @@ export default function RadarMap({
       setStopped(running && passing && passing !== newest.url ? passing : null)
     setPlaying(!playing)
   }
-  const pick = (next: typeof mode) => {
+  const pick = (next: MapView) => {
     setPlaying(false)
     setMode(next)
   }

@@ -2725,8 +2725,9 @@ DAN-651, DAN-652. The site map has a **Radar / Wind** switch. Wind is a weather
 model's forecast for the present hour: colour by speed, particles that flow with
 it, a legend in mph and "Model forecast for <time in the site's zone> · HRRR".
 It comes from the weather service, behind the same pass as the map, and not
-through the API: it is public data and the request names no site. Radar is the
-default. Not a measurement: the page must always say model or forecast.
+through the API: it is public data and the request names no site. **Wind is the
+default view** (DAN-657) and the section is headed "Weather map"; Radar is one
+click away. Not a measurement: the page must always say model or forecast.
 
 **The feed** (`weather/wind`, started by `weather/main.go`):
 
@@ -2779,9 +2780,13 @@ default. Not a measurement: the page must always say model or forecast.
 | `components/weather/windColorLayer.ts` | the colour: speeds smoothed first, coloured last, like the radar |
 | `components/weather/windLayer.ts`, `lib/wind.ts` | the particles |
 
-- No wind of now for the site, an older weather service, or no map (no WebGL 2, the
-  picture card): no switch, and the radar as before. When the wind runs out while
-  it is looked at, the map goes back to radar.
+- **Starting view** (`lib/mapView.ts`, pure, unit tested): with no click, wind once
+  it is offered *and its picture is in hand* (its picture is fetched at once unless radar was clicked), else
+  radar, so there is never an empty wind view while waiting. A click wins; nothing
+  is stored, every visit starts on wind. No wind of now for the site, an older
+  weather service, or no map (no WebGL 2, the picture card): no switch, and the
+  radar as before. When the wind runs out while it is looked at, the map goes back
+  to radar.
 - Both layers are on the map only while Wind is chosen, under the map's names, which
   are made lighter for as long.
 - `WindGrid.bounds` are the **outer edges of the pixels**, half a step beyond the
