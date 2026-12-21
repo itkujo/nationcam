@@ -1,0 +1,40 @@
+# The NOAA decoder trial (DAN-649). It serves nothing: it builds wgrib2, reads live
+# NOAA files with it and keeps the numbers. See docs/weather-decoder-trial.md.
+name: Weather decoder trial
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - weather/trial/**
+      - .github/workflows/weather-decoder-trial.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build wgrib2 alone, then the trial on top
+        run: |
+          docker build --target wgrib2 -t wgrib2 weather/trial
+          docker build -t decoder-trial weather/trial
+          docker images --format '{{.Repository}} {{.Size}}'
+      - name: Decode live NOAA files
+        run: |
+          mkdir -m 777 out
+          docker run --rm -v "$PWD/out:/out" decoder-trial
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: trial
+          path: |
+            out/*.json
+            out/*.png
