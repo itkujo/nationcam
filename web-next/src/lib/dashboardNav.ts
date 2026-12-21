@@ -91,13 +91,55 @@ export function sortAccounts(accounts: Array<MyAccount>): Array<MyAccount> {
   )
 }
 
-/** The account to show: the one asked for if the caller has it, else the
- *  first. Null only for a brand-new user with no account at all. */
+/** What `pickAccount` may know beyond the address: the account last chosen
+ *  in this browser, and which accounts have cameras or locations. */
+export interface PickHints {
+  remembered?: number | null
+  withCameras?: ReadonlySet<number>
+  withLocations?: ReadonlySet<number>
+}
+
+/** The account to show. An address that names an account the caller has
+ *  wins. Otherwise: the one last chosen in this browser if the caller still
+ *  belongs to it; else the first account that has cameras; else the first
+ *  that has locations; else the first. Null only for a brand-new user with
+ *  no account at all. */
 export function pickAccount(
   sorted: Array<MyAccount>,
   wanted: number | undefined,
+  hints: PickHints = {},
 ): MyAccount | null {
-  return sorted.find((a) => a.account_id === wanted) ?? sorted.at(0) ?? null
+  const byId = (id: number | null | undefined) =>
+    id == null ? undefined : sorted.find((a) => a.account_id === id)
+  return (
+    byId(wanted) ??
+    byId(hints.remembered) ??
+    sorted.find((a) => hints.withCameras?.has(a.account_id)) ??
+    sorted.find((a) => hints.withLocations?.has(a.account_id)) ??
+    sorted.at(0) ??
+    null
+  )
+}
+
+const ACCOUNT_KEY = 'nationcam.dashboard.account'
+
+/** The account last chosen in the switcher here; every access guarded
+ *  (private windows, blocked storage), as in lib/wall.ts. */
+export function loadDashboardAccount(): number | null {
+  try {
+    const n = Number(window.localStorage.getItem(ACCOUNT_KEY))
+    return Number.isInteger(n) && n > 0 ? n : null
+  } catch {
+    return null
+  }
+}
+
+export function saveDashboardAccount(id: number): void {
+  try {
+    window.localStorage.setItem(ACCOUNT_KEY, String(id))
+  } catch {
+    /* the choice just isn't remembered */
+  }
 }
 
 /** How an account is named on screen: a personal one is always "Personal". */

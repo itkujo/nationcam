@@ -1537,6 +1537,22 @@ export async function createCompanyAccount(
 }
 
 /**
+ * An admin of a company account renames it (`PATCH /accounts/{id}`, DAN-639;
+ * NationCam staff use `renameAccount`). The name is trimmed, 1 to 120
+ * characters; 409 for a personal account, 403 for a viewer. Only the name:
+ * plan, billing and photo retention stay with NationCam.
+ */
+export async function renameMyAccount(
+  accountId: number,
+  name: string,
+  token?: string | null,
+): Promise<MyAccount> {
+  return toMyAccount(
+    await v1<V1Account>('PATCH', `/accounts/${accountId}`, token, { name }),
+  )
+}
+
+/**
  * Who the caller is (`GET /credential`) and the accounts they belong to
  * (`GET /accounts`). `limits` are the personal account's (every account has
  * the same ones today), null for someone with no account yet.

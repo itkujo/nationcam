@@ -348,8 +348,9 @@ func registerStaffAccounts(api huma.API, d Deps) {
 			}
 			var name string
 			if b.Name != nil {
-				if name = strings.TrimSpace(*b.Name); name == "" {
-					return nil, invalid(ctx, "body.name", "must not be blank")
+				var err error
+				if name, err = cleanAccountName(ctx, *b.Name); err != nil {
+					return nil, err
 				}
 			}
 			if b.Plan.Sent && !b.Plan.Null {
@@ -373,12 +374,8 @@ func registerStaffAccounts(api huma.API, d Deps) {
 					return fail(ctx, http.StatusInternalServerError, "account lock failed", err)
 				}
 				if b.Name != nil {
-					cur, err := q.GetAccountV1(ctx, in.AccountID)
-					if err != nil {
-						return fail(ctx, http.StatusInternalServerError, "account lookup failed", err)
-					}
-					if cur.Personal {
-						return fail(ctx, http.StatusConflict, `a personal account cannot be renamed: it is shown as "Personal" to its user`)
+					if err := refusePersonalRename(ctx, q, in.AccountID); err != nil {
+						return err
 					}
 				}
 				if plansSent {
@@ -410,8 +407,8 @@ func registerStaffAccounts(api huma.API, d Deps) {
 					}
 				}
 				if b.Name != nil {
-					if _, err := q.RenameAccount(ctx, db.RenameAccountParams{AccountID: in.AccountID, Name: name}); err != nil {
-						return fail(ctx, http.StatusInternalServerError, "account update failed", err)
+					if err := renameAccount(ctx, q, in.AccountID, name); err != nil {
+						return err
 					}
 				}
 				return nil

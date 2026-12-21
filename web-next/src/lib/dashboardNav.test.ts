@@ -83,6 +83,35 @@ describe('accounts', () => {
     expect(pickAccount([], 2)).toBeNull()
   })
 
+  it('defaults to the remembered account, then cameras, then locations', () => {
+    const sorted = sortAccounts([beta, alpha, personal]) // 1, 3, 2
+    const cams = new Set([2])
+    const locs = new Set([3])
+    // The address wins over everything.
+    expect(
+      pickAccount(sorted, 1, { remembered: 3, withCameras: cams })?.account_id,
+    ).toBe(1)
+    // Remembered, while the caller still belongs to it.
+    expect(
+      pickAccount(sorted, undefined, { remembered: 3, withCameras: cams })
+        ?.account_id,
+    ).toBe(3)
+    expect(
+      pickAccount(sorted, undefined, { remembered: 99, withCameras: cams })
+        ?.account_id,
+    ).toBe(2)
+    // First with cameras, so a paying company beats an empty Personal.
+    expect(
+      pickAccount(sorted, undefined, { withCameras: cams, withLocations: locs })
+        ?.account_id,
+    ).toBe(2)
+    // Then first with locations; then what it always was.
+    expect(
+      pickAccount(sorted, undefined, { withLocations: locs })?.account_id,
+    ).toBe(3)
+    expect(pickAccount(sorted, undefined, {})?.account_id).toBe(1)
+  })
+
   it('names a personal account Personal', () => {
     expect(accountName(personal)).toBe('Personal')
     expect(accountName(null)).toBe('Personal')

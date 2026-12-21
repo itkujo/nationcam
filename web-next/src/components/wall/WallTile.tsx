@@ -2,9 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { ImageOff, Lock, Play, Snowflake, Square } from 'lucide-react'
 import type { OwnerVideo, VideoState } from '@/lib/types'
+import type { Playback } from '@/lib/wall'
 import { canPlay, isPrivateCamera } from '@/lib/types'
 import { fetchPrivateImage, privateVideoPath } from '@/lib/api'
 import { cameraStill } from '@/lib/stills'
+import { tileState } from '@/lib/wall'
 import StreamPlayer from '@/components/StreamPlayer'
 
 /** The tile's status pill. A tile is a video surface, so it keeps the same
@@ -167,6 +169,9 @@ export interface WallTileProps {
   getToken: () => Promise<string | null>
   onStartLive: (id: number) => void
   onStopLive: (id: number) => void
+  /** Tells the wall whether this tile's player is showing pictures, so the
+   *  header counts what the tiles show. */
+  onPlayback?: (id: number, playback: Playback) => void
 }
 
 export default function WallTile({
@@ -178,6 +183,7 @@ export default function WallTile({
   getToken,
   onStartLive,
   onStopLive,
+  onPlayback,
 }: WallTileProps) {
   const isPrivate = isPrivateCamera(camera)
   // A private camera of an account that is not in service (DAN-627): no
@@ -191,9 +197,12 @@ export default function WallTile({
   // coming (timeupdate), or an error emptied it. Media events do not
   // bubble, but they do pass through the capture phase of the tile.
   const rootRef = useRef<HTMLDivElement>(null)
-  const [playback, setPlayback] = useState<'connecting' | 'playing' | 'failed'>(
-    'connecting',
-  )
+  const [playback, setPlayback] = useState<Playback>('connecting')
+  const videoId = camera.video_id
+  useEffect(() => {
+    onPlayback?.(videoId, isLive ? playback : 'connecting')
+  }, [videoId, isLive, playback])
+  useEffect(() => () => onPlayback?.(videoId, 'connecting'), [videoId])
   useEffect(() => {
     setPlayback('connecting')
     const root = rootRef.current
@@ -400,17 +409,7 @@ export default function WallTile({
             {location}
           </p>
         </div>
-        <TileState
-          state={
-            frozen
-              ? 'frozen'
-              : isLive && playback === 'playing'
-                ? 'playing'
-                : isLive && playback === 'failed'
-                  ? 'unavailable'
-                  : (state ?? 'unknown')
-          }
-        />
+        <TileState state={tileState({ frozen, isLive, playback, state })} />
       </div>
 
       {/* Live toggle sits above the link so it is its own click target */}

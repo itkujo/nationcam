@@ -631,6 +631,7 @@ All endpoints are under `/api/` (nginx strips the prefix before forwarding to Go
 | GET    | `/accounts`                      | Every account with member/sublocation/video counts | Admin (Logto) |
 | POST   | `/accounts`                      | `{ name, admin_user_id? }` — first admin is `admin_user_id` or the caller | Admin (Logto) |
 | PUT    | `/accounts/{id}`                 | `{ name }` (trimmed, 1–120 chars) → the account in the `GET /accounts` shape; 404 unknown id, 409 for a personal account | Admin (Logto) |
+| PATCH  | `/v1/accounts/{id}` (v1 only, DAN-639) | `{ name }` — an admin of a company account renames it; same rules as the staff rename (`cleanAccountName`, `refusePersonalRename`, `renameAccount` in `apiv1/members.go`, shared). 409 personal, 403 viewer, 404 non-member, 403 for a token; no webhook event | Account admin (sign-in), or Admin |
 | DELETE | `/accounts/{id}`                 | 204; removes the account with its members, their camera picks and its invites. 409 `{ error, sublocation_count, video_count }` while it still owns a location or camera (move or delete them first); 409 for a personal account; 404 unknown id | Admin (Logto) |
 | PUT    | `/videos/{id}/account`           | `{ account_id }` — the camera now belongs to that account (`owner_id` untouched); flushes the catalog caches | Admin (Logto) |
 | PUT    | `/sublocations/{id}/account`     | `{ account_id }` — the location and every camera in it move to that account; flushes the catalog caches | Admin (Logto) |
@@ -838,8 +839,16 @@ v1's `camera`/`location` shapes become them.
   `limits`), then one list of cameras and one of locations **per account**
   (`GET /accounts/{id}/cameras`, `/accounts/{id}/locations`), and groups the
   panels **by account** (DAN-382): one `components/owner/AccountSection.tsx`
-  per account, personal account first, picking its own rows out of the shared
-  lists by `account_id`. A brand-new user with no account yet gets an empty
+  per account, picking its own rows out of the shared lists by `account_id`.
+  **Which account opens** (DAN-639, `pickAccount` in `lib/dashboardNav.ts`):
+  the address's `?account=` if the caller has it; else the account last
+  chosen in the switcher in this browser (`nationcam.dashboard.account`, saved
+  by `saveDashboardAccount`, every access in try/catch); else the first
+  account that has cameras; else the first with locations; else the first
+  (personal first). The switcher and view links always put the account in
+  the address. **Rename**: the section header has a "Rename" button for an
+  admin of a company account (`RenameAccountDialog` → `renameMyAccount`, `PATCH
+  /v1/accounts/{id}`); only the name, and the API's message shows on failure. A brand-new user with no account yet gets an empty
   "Personal" section whose first location creates the personal account. Each
   section has a header (name — "Personal" for the personal account — the
   caller's role pill, "View only" for viewers, a limits line "3 of 10 cameras
@@ -1307,7 +1316,12 @@ v1's `camera`/`location` shapes become them.
   reported offline can go live. The badge (`StateBadge` in `ownerUi.tsx`) comes
   from `GET /accounts/{id}/cameras/status` for the shown account, polled every
   30 s while the tab is visible, again when it becomes visible and when the
-  shown account changes. The whole tile is a link to
+  shown account changes. The header's "N online" is `countOnline`
+  (`lib/wall.ts`): the tiles badged Live or Online by the same `tileState`
+  the tiles use (a running player's pictures count, so a camera the status
+  operation answers `unknown` for, such as a staff-made one with no
+  `stream_id`, is online while it plays; the status operation stays honest
+  about what it cannot ask). The whole tile is a link to
   `/dashboard/cameras/$videoId`. A user with no cameras sees an empty state
   pointing at `/dashboard`.
 - **Camera page for public cameras**: v1 gives every camera on our streaming
