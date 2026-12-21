@@ -84,8 +84,16 @@ export class RadarLayer implements CustomLayerInterface {
 
   /** Nothing is drawn for a frame that has not arrived. */
   show(from: string | null, to: string | null = from, mix = 0): void {
+    const was = this.shown
     this.shown = from && to ? { from, to, mix } : null
-    this.repaint()
+    // The loop asks on every frame, also while it rests: the same picture is
+    // not drawn again.
+    if (
+      was?.from !== this.shown?.from ||
+      was?.to !== this.shown?.to ||
+      was?.mix !== this.shown?.mix
+    )
+      this.repaint()
   }
 
   onAdd(map: { triggerRepaint: () => void }, gl: WebGL2RenderingContext): void {
