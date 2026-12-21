@@ -7,6 +7,7 @@ import { caps, kicker, pageShell, sharp } from '@/components/PageHead'
 import Field, { Input, Select, Textarea } from '@/components/ui/Field'
 import { seo } from '@/lib/seo'
 import { submitContact } from '@/lib/api'
+import { phoneProblem } from '@/lib/phone'
 import { formatUSD } from '@/lib/constructionPricing'
 import {
   SPONSOR_EXCLUSIVE_MONTHLY,
@@ -267,6 +268,11 @@ function SponsorForm({ camera }: { camera?: string }) {
     const data = new FormData(e.currentTarget)
     const get = (key: string) => String(data.get(key) ?? '').trim()
     const note = get('note')
+    const phoneError = phoneProblem(get('phone'))
+    if (phoneError) {
+      setError(phoneError)
+      return
+    }
     setStatus('sending')
     setError('')
     try {
@@ -274,6 +280,7 @@ function SponsorForm({ camera }: { camera?: string }) {
       await submitContact({
         name: get('name'),
         email: get('email'),
+        phone: get('phone'),
         kind: 'contact',
         company: get('business'),
         message: [
@@ -342,6 +349,17 @@ function SponsorForm({ camera }: { camera?: string }) {
             />
           </Field>
         </div>
+        <Field label="Phone" htmlFor="sp-phone" required>
+          <Input
+            className={sq}
+            id="sp-phone"
+            name="phone"
+            type="tel"
+            required
+            maxLength={40}
+            autoComplete="tel"
+          />
+        </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Business" htmlFor="sp-business" required>
             <Input
@@ -432,6 +450,7 @@ interface FormData {
   firstName: string
   lastName: string
   email: string
+  phone: string
   cameras: string
   internet: string
   street: string
@@ -476,6 +495,7 @@ function ContactForm() {
     firstName: '',
     lastName: '',
     email: '',
+    phone: '',
     cameras: '',
     internet: '',
     street: '',
@@ -501,6 +521,7 @@ function ContactForm() {
       'firstName',
       'lastName',
       'email',
+      'phone',
       'cameras',
       'internet',
       'street',
@@ -515,6 +536,11 @@ function ContactForm() {
       setError('Please fill out all required fields.')
       return
     }
+    const phoneError = phoneProblem(form.phone)
+    if (phoneError) {
+      setError(phoneError)
+      return
+    }
 
     setSubmitting(true)
     setError('')
@@ -522,6 +548,7 @@ function ContactForm() {
       await submitContact({
         name: `${form.firstName} ${form.lastName}`.trim(),
         email: form.email,
+        phone: form.phone.trim(),
         message: buildMessage(form),
         kind: 'camera',
         // Structured copies of the answers; trimmed to the API's caps so a long
@@ -614,6 +641,7 @@ function ContactForm() {
           {text('lastName', 'Last Name', { required: true })}
         </div>
         {text('email', 'Email', { required: true, type: 'email' })}
+        {text('phone', 'Phone', { required: true, type: 'tel' })}
         {text('cameras', 'Number of Cameras', {
           required: true,
           type: 'number',

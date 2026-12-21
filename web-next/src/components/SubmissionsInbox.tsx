@@ -5,6 +5,7 @@ import type { Submission } from '@/lib/types'
 import type { FormMsg } from '@/components/dashboardUi'
 import { useAuth } from '@/hooks/useAuth'
 import { fetchSubmissions, markSubmissionHandled } from '@/lib/api'
+import { phoneHref } from '@/lib/phone'
 import {
   DataList,
   ENTITY_SORT_OPTIONS,
@@ -711,6 +712,23 @@ function SubmissionTableRow({
   )
 }
 
+/**
+ * The phone as typed, linked to a `tel:` number built from the stripped form.
+ * Rows from before the phone was required hold '' and show a dash.
+ */
+export function PhoneValue({ phone }: { phone?: string | null }) {
+  const typed = (phone ?? '').trim()
+  if (!typed) return <span className="text-overlay2">—</span>
+  return (
+    <a
+      href={phoneHref(typed)}
+      className="text-accent underline-offset-2 hover:underline"
+    >
+      {typed}
+    </a>
+  )
+}
+
 function SubmissionDetail({ submission: s }: { submission: Submission }) {
   const fields: Array<{ label: string; value: ReactNode }> = [
     { label: 'Type', value: KIND_LABELS[s.kind] ?? s.kind },
@@ -728,20 +746,7 @@ function SubmissionDetail({ submission: s }: { submission: Submission }) {
       ),
     },
   ]
-  const phone = (s.phone ?? '').trim()
-  if (phone) {
-    fields.push({
-      label: 'Phone',
-      value: (
-        <a
-          href={`tel:${phone}`}
-          className="text-accent underline-offset-2 hover:underline"
-        >
-          {phone}
-        </a>
-      ),
-    })
-  }
+  fields.push({ label: 'Phone', value: <PhoneValue phone={s.phone} /> })
   if (s.company) fields.push({ label: 'Company', value: s.company })
   if (s.site_city) fields.push({ label: 'Site city', value: s.site_city })
   if (s.site_state) fields.push({ label: 'Site state', value: s.site_state })

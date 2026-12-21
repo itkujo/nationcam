@@ -999,6 +999,9 @@ func TestCatalogueSubmission(t *testing.T) {
 			if !strings.Contains(s.Email, "@") {
 				return db.CreateSubmissionParams{}, "email is invalid"
 			}
+			if strings.Contains(s.Phone, "CALL") || strings.Trim(s.Phone, "1") == "" {
+				return db.CreateSubmissionParams{}, "phone is invalid"
+			}
 			if _, bad := s.Details["Bad Key"]; bad {
 				return db.CreateSubmissionParams{}, `details key "Bad Key" is invalid`
 			}
@@ -1018,7 +1021,7 @@ func TestCatalogueSubmission(t *testing.T) {
 		return rec.Code, ErrorBody{}
 	}
 
-	if s, _ := post(map[string]any{"name": " Ann ", "email": "ann@example.com", "message": "hello", "site_city": "Houma", "details": map[string]any{"cameras": 2}}); s != 201 {
+	if s, _ := post(map[string]any{"name": " Ann ", "email": "ann@example.com", "phone": "(555) 123-4567", "message": "hello", "site_city": "Houma", "details": map[string]any{"cameras": 2}}); s != 201 {
 		t.Fatalf("submit: %d", s)
 	}
 	got := rig.store.cat.forms
@@ -1027,27 +1030,40 @@ func TestCatalogueSubmission(t *testing.T) {
 	}
 
 	// The checker's refusal names the field.
-	s, e := post(map[string]any{"name": "Ann", "email": "ann.example.com", "message": "hello"})
+	s, e := post(map[string]any{"name": "Ann", "email": "ann.example.com", "phone": "555-123-4567", "message": "hello"})
 	if s != 422 || e.Code != "validation_failed" || len(e.Fields) != 1 || e.Fields[0].Field != "body.email" || e.Fields[0].Message != "email is invalid" {
 		t.Errorf("bad email: %d %+v", s, e)
 	}
-	s, e = post(map[string]any{"name": "Ann", "email": "a@b.c", "message": "hello", "details": map[string]any{"Bad Key": 1}})
+	s, e = post(map[string]any{"name": "Ann", "email": "a@b.c", "phone": "555-123-4567", "message": "hello", "details": map[string]any{"Bad Key": 1}})
 	if s != 422 || len(e.Fields) != 1 || e.Fields[0].Field != "body.details" {
 		t.Errorf("bad details: %d %+v", s, e)
 	}
 	// The schema's own rules come first.
-	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c"}); s != 422 || e.Code != "validation_failed" {
+	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "phone": "555-123-4567"}); s != 422 || e.Code != "validation_failed" {
 		t.Errorf("no message: %d %+v", s, e)
 	}
-	if s, _ := post(map[string]any{"name": "Ann", "email": "a@b.c", "message": strings.Repeat("x", 5001)}); s != 422 {
+	if s, _ := post(map[string]any{"name": "Ann", "email": "a@b.c", "phone": "555-123-4567", "message": strings.Repeat("x", 5001)}); s != 422 {
 		t.Errorf("long message: %d", s)
 	}
-	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "message": "m", "company": strings.Repeat("x", 17<<10)}); s != http.StatusRequestEntityTooLarge || e.Code != "too_large" {
+	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "phone": "555-123-4567", "message": "m", "company": strings.Repeat("x", 17<<10)}); s != http.StatusRequestEntityTooLarge || e.Code != "too_large" {
 		t.Errorf("oversized body: %d %+v", s, e)
+	}
+	// A phone is required. Left out, Huma's schema check answers 422 at "body"
+	// with a message naming the property (its wording for every required
+	// field); empty or invalid, the field is body.phone.
+	s, e = post(map[string]any{"name": "Ann", "email": "a@b.c", "message": "m"})
+	if s != 422 || len(e.Fields) != 1 || !strings.Contains(e.Fields[0].Message, "phone") {
+		t.Errorf("phone missing: %d %+v", s, e)
+	}
+	for name, phone := range map[string]string{"empty": "", "junk": "555-CALL-NOW", "one digit": "1111111111"} {
+		s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "message": "m", "phone": phone})
+		if s != 422 || len(e.Fields) != 1 || e.Fields[0].Field != "body.phone" {
+			t.Errorf("phone %s: %d %+v", name, s, e)
+		}
 	}
 	// The form's own limit.
 	allowed = false
-	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "message": "m"}); s != 429 || e.Code != "rate_limited" {
+	if s, e := post(map[string]any{"name": "Ann", "email": "a@b.c", "phone": "555-123-4567", "message": "m"}); s != 429 || e.Code != "rate_limited" {
 		t.Errorf("over the form's limit: %d %+v", s, e)
 	}
 	if len(rig.store.cat.forms) != 1 {

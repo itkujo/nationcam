@@ -7,6 +7,7 @@ import Field, { Input, Select, Textarea } from '@/components/ui/Field'
 import { caps, kicker, sharp } from '@/components/PageHead'
 import { seo } from '@/lib/seo'
 import { submitContact } from '@/lib/api'
+import { phoneProblem } from '@/lib/phone'
 
 export const Route = createFileRoute('/free-camera')({
   head: () =>
@@ -497,6 +498,7 @@ function ApplyForm() {
       'name',
       'company',
       'email',
+      'phone',
       'city',
       'state',
       'views',
@@ -508,6 +510,11 @@ function ApplyForm() {
     const missing = required.filter((f) => !form[f].trim())
     if (missing.length > 0) {
       setError('Please fill out all required fields.')
+      return
+    }
+    const phoneError = phoneProblem(form.phone)
+    if (phoneError) {
+      setError(phoneError)
       return
     }
 
@@ -611,7 +618,7 @@ function ApplyForm() {
               autoComplete="email"
             />
           </Field>
-          <Field label="Phone" htmlFor="fc-phone">
+          <Field label="Phone" htmlFor="fc-phone" required>
             <Input
               className={sq}
               {...text('phone', 'fc-phone')}
