@@ -169,6 +169,28 @@ type Event struct {
 	UpdatedAt     time.Time          `json:"updated_at"`
 }
 
+type MailLog struct {
+	MailID       int64              `json:"mail_id"`
+	Template     string             `json:"template"`
+	Recipient    string             `json:"recipient"`
+	RecipientKey string             `json:"recipient_key"`
+	AccountID    *int32             `json:"account_id"`
+	TriggeredBy  string             `json:"triggered_by"`
+	Status       string             `json:"status"`
+	Reason       string             `json:"reason"`
+	Attempts     int32              `json:"attempts"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	SentAt       pgtype.Timestamptz `json:"sent_at"`
+}
+
+type Person struct {
+	UserID    string    `json:"user_id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type Post struct {
 	PostID        int32              `json:"post_id"`
 	Title         string             `json:"title"`

@@ -133,6 +133,7 @@ import {
   audioStationBody,
   brandingBody,
   eventBody,
+  inviteBody,
   memberSelectionBody,
   newCustomerBody,
   ownerLocationBody,
@@ -1834,11 +1835,27 @@ export function removeAccountMember(
   )
 }
 
-/** The response carries the invite token, once — never stored by the API. */
+/** Whether the API can send mail (`GET /mail/config`), so whether to offer
+ *  emailing an invitation. Any failure, an older API included, reads as no:
+ *  the form then offers the link alone. */
+export async function fetchMailEnabled(
+  token?: string | null,
+): Promise<boolean> {
+  try {
+    const res = await v1<{ enabled?: boolean }>('GET', '/mail/config', token)
+    return res.enabled === true
+  } catch {
+    return false
+  }
+}
+
+/** The response carries the invite token, once — never stored by the API.
+ *  With `email` the API also sends the link there, in the background. */
 export async function createAccountInvite(
   accountId: number,
   input: MemberSelectionInput,
   token?: string | null,
+  email = '',
 ): Promise<CreatedInvite> {
   return toCreatedInvite(
     accountId,
@@ -1846,7 +1863,7 @@ export async function createAccountInvite(
       'POST',
       `/accounts/${accountId}/invites`,
       token,
-      memberSelectionBody(input),
+      inviteBody(input, email),
     ),
   )
 }

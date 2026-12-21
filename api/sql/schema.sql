@@ -1112,3 +1112,38 @@ CREATE TABLE IF NOT EXISTS site_days (
   computed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (sublocation_id, day, source)
 );
+
+-- ── Mail and people (DAN-593) ───────────────────────────────────────
+-- Every message the API was asked to send: who to, which template, for which
+-- account, who set it off and how it went. Never the message itself, a token
+-- or a link: an invitation's token is stored hashed in account_invites and
+-- nowhere else. reason is one of the fixed words in internal/mail (mail.go).
+CREATE TABLE IF NOT EXISTS mail_log (
+  mail_id       BIGSERIAL PRIMARY KEY,
+  template      TEXT NOT NULL,
+  recipient     TEXT NOT NULL,
+  -- The recipient as the per-recipient limit counts it: lower case, without
+  -- a "+tag", so one mailbox cannot be written to under many spellings.
+  recipient_key TEXT NOT NULL,
+  account_id    INTEGER REFERENCES accounts(account_id) ON DELETE SET NULL,
+  triggered_by  TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed')),
+  reason        TEXT NOT NULL DEFAULT '',
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at       TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS mail_log_account ON mail_log (account_id, created_at);
+CREATE INDEX IF NOT EXISTS mail_log_recipient ON mail_log (recipient_key, created_at);
+CREATE INDEX IF NOT EXISTS mail_log_triggered_by ON mail_log (triggered_by, created_at);
+
+-- What a signed-in person is called, as the sign-in provider last said it,
+-- keyed by the NationCam user id (account_members.user_id). Only for showing
+-- members to each other: nothing is ever decided by it.
+CREATE TABLE IF NOT EXISTS people (
+  user_id    TEXT PRIMARY KEY,
+  name       TEXT NOT NULL DEFAULT '',
+  email      TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

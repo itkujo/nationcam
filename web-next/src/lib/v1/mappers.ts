@@ -667,7 +667,10 @@ export function newCustomerBody(input: NewCustomerInput) {
           },
         }
       : {}),
-    invite: { role: input.role },
+    invite: {
+      role: input.role,
+      ...(input.email.trim() ? { email: input.email.trim() } : {}),
+    },
   }
 }
 
@@ -683,6 +686,7 @@ export function toCreatedCustomer(a: V1CreatedStaffAccount): CreatedCustomer {
     account: toAdminAccount(a),
     invite_token: a.invite_token,
     invite_expires_at: a.invite_expires_at ?? '',
+    invite_emailed_to: a.invite_emailed_to ?? '',
   }
 }
 
@@ -738,6 +742,8 @@ export function toAccountMember(accountId: number, m: V1Member): AccountMember {
   return {
     account_id: accountId,
     user_id: m.user_id,
+    name: m.name ?? '',
+    email: m.email ?? '',
     role: m.role,
     all_cameras: m.all_cameras,
     video_ids: m.camera_ids ?? [],
@@ -754,10 +760,20 @@ export function toCreatedInvite(
     invite_id: i.id,
     account_id: accountId,
     token: i.token,
+    emailed_to: i.emailed_to ?? '',
     role: i.role,
     all_cameras: i.all_cameras,
     video_ids: i.camera_ids ?? [],
     expires_at: i.expires_at,
+  }
+}
+
+/** Body of `POST /accounts/{id}/invites`: the selection, and the address to
+ *  send the invitation to when one was typed. */
+export function inviteBody(input: MemberSelectionInput, email: string) {
+  return {
+    ...memberSelectionBody(input),
+    ...(email.trim() ? { email: email.trim() } : {}),
   }
 }
 

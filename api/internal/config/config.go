@@ -126,6 +126,20 @@ type Config struct {
 	// a server key with the Places API (New) and the Geocoding API on. "":
 	// address lookup is not set up. Never logged.
 	GoogleMapsKey string
+
+	// Mail (DAN-593). NationCam sends through its own mail server, over JMAP.
+	// Without MailJMAPURL, MailFrom and a credential (MailJMAPToken, or
+	// MailJMAPUser with MailJMAPPassword) mail is not set up: invitations are
+	// links to copy and nothing else changes. The credential is never logged.
+	MailJMAPURL      string // MAIL_JMAP_URL, https
+	MailJMAPUser     string // MAIL_JMAP_USER
+	MailJMAPPassword string // MAIL_JMAP_PASSWORD, an app password
+	MailJMAPToken    string // MAIL_JMAP_TOKEN, an API key; used instead of the two above
+	MailFrom         string // MAIL_FROM, "NationCam <hello@example.com>"
+	// MailPublicOrigin is the website's origin links in mail start with
+	// (MAIL_PUBLIC_ORIGIN, default https://nationcam.com). Never a request's.
+	MailPublicOrigin string
+
 	// WeatherRecorderSources is the sources the recorder may use
 	// (WEATHER_RECORDER_SOURCES, default "open-meteo,nws,goes-glm").
 	WeatherRecorderSources string
@@ -222,6 +236,12 @@ func Load() (*Config, error) {
 		WeatherRecorderEnabled: envBool("WEATHER_RECORDER_ENABLED", true),
 		OpenMeteoAPIKey:        strings.TrimSpace(os.Getenv("OPEN_METEO_API_KEY")),
 		GoogleMapsKey:          strings.TrimSpace(os.Getenv("GOOGLE_MAPS_KEY")),
+		MailJMAPURL:            strings.TrimSpace(os.Getenv("MAIL_JMAP_URL")),
+		MailJMAPUser:           strings.TrimSpace(os.Getenv("MAIL_JMAP_USER")),
+		MailJMAPPassword:       strings.TrimSpace(os.Getenv("MAIL_JMAP_PASSWORD")),
+		MailJMAPToken:          strings.TrimSpace(os.Getenv("MAIL_JMAP_TOKEN")),
+		MailFrom:               strings.TrimSpace(os.Getenv("MAIL_FROM")),
+		MailPublicOrigin:       strings.TrimSpace(os.Getenv("MAIL_PUBLIC_ORIGIN")),
 		WeatherRecorderSources: strings.TrimSpace(os.Getenv("WEATHER_RECORDER_SOURCES")),
 		NWSUserAgentContact:    strings.TrimSpace(os.Getenv("NWS_USER_AGENT_CONTACT")),
 

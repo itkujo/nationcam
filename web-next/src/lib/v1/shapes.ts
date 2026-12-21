@@ -618,6 +618,10 @@ export interface V1CameraStatus {
 
 export interface V1Member {
   user_id: string
+  /** Absent for someone who has not signed in since names were first kept,
+   *  and from an API older than DAN-593. */
+  name?: string
+  email?: string
   role: AccountRole
   all_cameras: boolean
   camera_ids: Array<number> | null
@@ -628,6 +632,8 @@ export interface V1Member {
 export interface V1CreatedInvite {
   id: number
   token: string
+  /** The address it is being sent to; absent when none was given. */
+  emailed_to?: string
   role: AccountRole
   all_cameras: boolean
   camera_ids: Array<number> | null
@@ -676,6 +682,8 @@ export interface V1StaffAccount {
 export interface V1CreatedStaffAccount extends V1StaffAccount {
   invite_token?: string
   invite_expires_at?: string
+  /** The address the invitation is being sent to; absent when none was given. */
+  invite_emailed_to?: string
 }
 
 export interface V1ReviewQueue {

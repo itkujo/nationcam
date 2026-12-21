@@ -43,6 +43,11 @@ type fakeStore struct {
 
 	invites []*db.AccountInvite
 
+	// What people are called, and the mail log (mail_test.go).
+	people    map[string]db.SavePersonParams
+	peopleErr error
+	mails     []db.MailLog
+
 	personal    map[int32]bool                 // accounts that are someone's personal account
 	names       map[int32]string               // accounts renamed or created by staff
 	plans       map[int32]db.GetAccountPlanRow // accounts given a plan, an override or an end date

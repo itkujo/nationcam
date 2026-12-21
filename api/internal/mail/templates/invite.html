@@ -1,0 +1,4 @@
+{{define "content"}}<p style="margin:0 0 16px">You've been invited to join <strong>{{plain .Account}}</strong> on NationCam, {{if .Admin}}to manage its cameras, locations and people{{else}}to watch its cameras{{end}}.</p>
+<p style="margin:0 0 24px"><a href="{{.Link}}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#0f6e84;color:#ffffff;font-weight:600;text-decoration:none">Accept the invitation</a></p>
+<p style="margin:0 0 16px;color:#4b5563;font-size:14px">The link works once, until {{day .Expires}} (UTC). Don't forward it: whoever opens it first and signs in joins the account.</p>
+<p style="margin:0;color:#4b5563;font-size:14px">If you weren't expecting this, you can ignore it. Nothing happens unless the link is used.</p>{{end}}

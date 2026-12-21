@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	mw "github.com/brandon-relentnet/nationcam/api/internal/middleware"
+	"github.com/brandon-relentnet/nationcam/api/internal/people"
 )
 
 // securityScheme is the name of the one credential scheme in the spec.
@@ -143,7 +144,7 @@ type principalKey struct{}
 
 // authorize enforces what each operation declared with requires. siteKey is
 // the website's credential without its prefix; "" means there is none.
-func authorize(api huma.API, store Store, limits RateLimits, siteKey string) func(huma.Context, func(huma.Context)) {
+func authorize(api huma.API, store Store, limits RateLimits, siteKey string, names *people.Recorder) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		var scopes []string
 		needs := false
@@ -188,6 +189,8 @@ func authorize(api huma.API, store Store, limits RateLimits, siteKey string) fun
 		default:
 			if id := mw.UserID(ctx.Context()); id != "" {
 				p = &Principal{Kind: "session", UserID: id, Admin: mw.IsAdmin(ctx.Context())}
+				who := mw.PersonOf(ctx.Context())
+				names.Seen(people.Person{UserID: id, Subject: who.Subject, Name: who.Name, Email: who.Email, Token: bearer})
 			}
 		}
 

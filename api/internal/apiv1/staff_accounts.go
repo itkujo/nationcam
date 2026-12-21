@@ -13,6 +13,7 @@ import (
 
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
+	"github.com/brandon-relentnet/nationcam/api/internal/mail"
 	"github.com/brandon-relentnet/nationcam/api/internal/plans"
 )
 
@@ -133,7 +134,7 @@ type createStaffAccountInput struct {
 		AdminUserID string                `json:"admin_user_id,omitempty" maxLength:"200" doc:"The account's first admin, as the sign-in system identifies them. Left out: the caller, who can invite the customer and then leave. Not with invite"`
 		Plan        string                `json:"plan,omitempty" enum:"essential,pro,premium" doc:"The plan to put the account on. Left out: none"`
 		Billing     *createAccountBilling `json:"billing,omitempty" doc:"Bill the account by invoice from the start. Left out: the account is not billed here (exempt)"`
-		Invite      *MemberSelection      `json:"invite,omitempty" doc:"Make an invitation for the customer's first person instead of a first member: the account then starts with no member at all, and invite_token in the answer is the invitation. A new account has no cameras, so camera_ids must be empty"`
+		Invite      *InviteRequest        `json:"invite,omitempty" doc:"Make an invitation for the customer's first person instead of a first member: the account then starts with no member at all, and invite_token in the answer is the invitation. A new account has no cameras, so camera_ids must be empty. With email, it is also sent to that address"`
 	}
 }
 
@@ -143,6 +144,7 @@ type CreatedStaffAccount struct {
 	StaffAccount
 	InviteToken     string     `json:"invite_token,omitempty" doc:"The invitation for the customer's first person. Shown only in this response: it is stored hashed, so a lost one cannot be shown again; make a new one with the account's invites. Absent when no invite was asked for"`
 	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty" doc:"When the invitation stops working; absent without one"`
+	InviteEmailedTo string     `json:"invite_emailed_to,omitempty" doc:"The address the invitation is being sent to, in the background; absent when none was given"`
 }
 
 type createdStaffAccountOutput struct{ Body CreatedStaffAccount }
@@ -214,8 +216,8 @@ func registerStaffAccounts(api huma.API, d Deps) {
 	create := staffOp("create-account", http.MethodPost, "/staff/accounts", "Create an account",
 		"A shared account for a customer's team. With only `name` (and `admin_user_id`) it starts with one admin member, no plan, and is not billed here.\n\n"+
 			"A customer sold by NationCam is set up in this one call: `plan` puts the account on a plan, `billing: {source: \"invoice\", camera_seats?, paid_through?}` starts it active and billed by invoice (see the account's billing), "+
-			"and `invite: {role, all_cameras?}` makes the invitation for the customer's first person. With `invite` the account starts with **no member**: NationCam staff never appear in the customer's member list, "+
-			"and the person who accepts the invitation is its first member. `invite_token` is in this response only. Everything is written together or not at all.\n\n"+
+			"and `invite: {role, all_cameras?, email?}` makes the invitation for the customer's first person. With `invite` the account starts with **no member**: NationCam staff never appear in the customer's member list, "+
+			"and the person who accepts the invitation is its first member. `invite_token` is in this response only. With `invite.email` the invitation is also sent there in the background, under create-account-invite's limits (429) and only where this server can send mail (503). Everything is written together or not at all.\n\n"+
 			"422, naming the field: `admin_user_id` together with `invite`; `invite.camera_ids` (a new account has no cameras); `billing.paid_through` that is not in the future.")
 	create.DefaultStatus = http.StatusCreated
 	huma.Register(api, create, func(ctx context.Context, in *createStaffAccountInput) (*createdStaffAccountOutput, error) {
@@ -247,10 +249,15 @@ func registerStaffAccounts(api huma.API, d Deps) {
 			}
 		}
 		var inviteAll bool
+		var to string
 		if b.Invite != nil {
 			inviteAll = b.Invite.AllCameras == nil || *b.Invite.AllCameras
 			if b.Invite.Role == "admin" && !inviteAll {
 				return nil, invalid(ctx, "body.invite.all_cameras", "an admin always sees every camera")
+			}
+			var err error
+			if to, err = d.mailTo(ctx, "body.invite.email", b.Invite.Email); err != nil {
+				return nil, err
 			}
 			if len(b.Invite.CameraIDs) > 0 {
 				return nil, invalid(ctx, "body.invite.camera_ids", "a new account has no cameras to pick; leave it out and pick cameras for the member later")
@@ -268,6 +275,7 @@ func registerStaffAccounts(api huma.API, d Deps) {
 		}
 
 		var id int32
+		var letter *mail.Reserved
 		err := d.Tx(ctx, func(q Store) error {
 			var err error
 			if id, err = q.CreateAccount(ctx, db.CreateAccountParams{Name: name, CreatedBy: who}); err != nil {
@@ -317,10 +325,16 @@ func registerStaffAccounts(api huma.API, d Deps) {
 			}); err != nil {
 				return fail(ctx, http.StatusInternalServerError, "invite insert failed", err)
 			}
-			return nil
+			if to != "" {
+				letter, err = d.reserveInvite(ctx, q, id, to, b.Invite.Role, token, expires)
+			}
+			return err
 		})
 		if err != nil {
 			return nil, err
+		}
+		if letter != nil {
+			d.Mail.Dispatch(letter)
 		}
 		acct, err := one(ctx, id)
 		if err != nil {
@@ -329,7 +343,7 @@ func registerStaffAccounts(api huma.API, d Deps) {
 		out := &createdStaffAccountOutput{Body: CreatedStaffAccount{StaffAccount: acct.Body}}
 		if b.Invite != nil {
 			at := expires.UTC()
-			out.Body.InviteToken, out.Body.InviteExpiresAt = token, &at
+			out.Body.InviteToken, out.Body.InviteExpiresAt, out.Body.InviteEmailedTo = token, &at, to
 		}
 		return out, nil
 	})

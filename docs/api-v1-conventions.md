@@ -511,12 +511,32 @@ is not staff and for any token. The public side of the same rows is the Catalogu
 | Remove a member | `DELETE /accounts/{account_id}/members/{user_id}` | `write:members` |
 | Make an invitation | `POST /accounts/{account_id}/invites` | `write:members` |
 | Accept an invitation | `POST /invites/accept` | sign-in only |
+| Whether this server sends mail | `GET /mail/config` | any credential |
+| The mail this server sent | `GET /staff/mail` | staff, sign-in only |
 
 - Members are for account admins and tokens of the account; a viewer gets 403.
   Any signed-in member may remove themselves.
 - An account keeps at least one admin: removing or demoting the last answers 409.
   The check and the change run in one transaction with the account locked.
 - An invitation is single-use, lasts 7 days, and its token is shown once.
+- **Invite by email** (DAN-593): `create-account-invite` takes an optional
+  `email`. The same invitation is made and answered, and its link is also sent
+  to that address, in the background; the answer adds `emailed_to`. The
+  address is not tied to the invitation: whoever opens the link can join. The
+  address must be one plain address (422 on `body.email`); 503 `unavailable`
+  while the server cannot send mail (`get-mail-config` answers
+  `{ enabled }`); 429 past 20 invitation emails in 24 hours for the account or
+  for the person or token asking, or 3 to one mailbox. In each of those no
+  invitation is made. Without `email` nothing about the operation changed.
+- **Members have names** (DAN-593): `name` and `email` on a member are what
+  their sign-in provider says, recorded when they use the API; either is
+  absent when not known, so show `user_id` then. They are for display: act on
+  `user_id`. Only this list and `update-account-member` carry them; webhook
+  payloads do not.
+- `list-sent-mail` (staff): `{ id, template, recipient, account_id?,
+  triggered_by?, status, reason?, attempts, created_at, updated_at, sent_at? }`,
+  newest first, by cursor, with `status` and `account_id` filters. `sent` means
+  NationCam's mail server accepted it. What a message said is not kept.
 - Each account carries `limits` (`max_cameras`, `cameras_per_day`,
   `from_plan`): the bounds that make adding a camera answer 429. With
   `from_plan` they are the cameras the account pays for; otherwise the fixed
@@ -529,8 +549,6 @@ is not staff and for any token. The public side of the same rows is the Catalogu
   caller as its admin; repeating the call changes nothing. A token gets 403
   (a token already belongs to an account). Someone who left their personal
   account gets 409, not a new one.
-- Not in v1: sending the invitation by mail (planned, phase 5), and member
-  names (a member is shown by user id; names live with the sign-in provider).
 
 ## Plans and photo retention
 
@@ -871,13 +889,15 @@ from the moment its grace runs out, and a staff override reads as `active` or
       so the columns and the one ledger row (`state.changed`,
       `exempt` → `active`, the staff user as `actor`) are the same. No
       `paid_through` means open-ended.
-    - `invite: { role, all_cameras? }`: an invitation is made for the
+    - `invite: { role, all_cameras?, email? }`: an invitation is made for the
       customer's first person and the account starts with **no member** (the
       caller is not added; staff do not appear in a customer's member list).
       The answer then carries `invite_token` and `invite_expires_at`; the
       token is in that response only (stored hashed, 7 days, single use, as
       `create-account-invite`). Accepting it (`accept-invite`) makes the
-      first member with the invite's role.
+      first member with the invite's role. With `email` it is also sent there
+      and the answer carries `invite_emailed_to`, under the rules of
+      `create-account-invite` (503, 429 and 422 make no account).
     - Everything is one transaction. 422 naming the field:
       `body.admin_user_id` together with `invite`; `body.invite.camera_ids`
       (a new account has no cameras) and `body.invite.all_cameras` false for
