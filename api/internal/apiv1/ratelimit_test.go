@@ -196,7 +196,7 @@ func TestImageOperationsAreNotCountedForSessions(t *testing.T) {
 		t.Errorf("token's fourth image: %d, want 429", rec.Code)
 	}
 
-	// The marking is on exactly these two operations.
+	// The marking is on exactly these three operations.
 	var spec struct {
 		Paths map[string]map[string]struct {
 			OperationID string `json:"operationId"`
@@ -215,7 +215,7 @@ func TestImageOperationsAreNotCountedForSessions(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	if !slices.Equal(marked, []string{"get-camera-frame", "get-camera-still"}) {
+	if !slices.Equal(marked, []string{"get-camera-frame", "get-camera-still", "get-location-radar-frame"}) {
 		t.Errorf("operations a session is not counted for = %v", marked)
 	}
 }

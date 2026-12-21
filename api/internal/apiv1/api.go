@@ -23,6 +23,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/mail"
 	"github.com/brandon-relentnet/nationcam/api/internal/people"
 	"github.com/brandon-relentnet/nationcam/api/internal/places"
+	"github.com/brandon-relentnet/nationcam/api/internal/radar"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
 	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
 )
@@ -164,6 +165,10 @@ type Deps struct {
 	// has already been allowed to see the location; nothing behind this takes
 	// a slug. nil: 503.
 	SiteFeed func(ctx context.Context, feed string, site Site) (status int, body []byte)
+
+	// Radar answers the weather radar pictures around a point (DAN-641).
+	// nil: 503.
+	Radar *radar.Service
 
 	// AudioStations lists the stations for a camera's player; cameraID 0
 	// means no camera.

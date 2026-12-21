@@ -33,6 +33,7 @@ import { identityKey } from '@/lib/dashboardNav'
 import Button, { buttonClasses } from '@/components/Button'
 import SiteConditions from '@/components/site/SiteConditions'
 import SiteForecast from '@/components/site/SiteForecast'
+import SiteRadarSection from '@/components/site/SiteRadarSection'
 import StrikeRangePlot from '@/components/site/StrikeRangePlot'
 import WeatherDaysTable from '@/components/site/WeatherDaysTable'
 import DayRulesDialog from '@/components/site/DayRulesDialog'
@@ -277,6 +278,7 @@ function SitePage({ id }: { id: number }) {
             />
           </div>
           <div className="min-w-0 space-y-10">
+            <SiteRadarSection id={id} zone={zone} getToken={token} />
             <StrikesSection id={id} zone={zone} getToken={token} />
             <CamerasHere cameras={cameras} getToken={token} />
           </div>

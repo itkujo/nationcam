@@ -594,5 +594,6 @@ func registerSiteConditions(api huma.API, d Deps) {
 		return out, nil
 	})
 
+	registerSiteRadar(api, d, who)
 	registerSiteHistory(api, d)
 }

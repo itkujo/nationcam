@@ -472,6 +472,36 @@ describe('public reads', () => {
     await expect(api.fetchSiteLightningStrikes(7, 'tok')).rejects.toThrow()
   })
 
+  it('lists radar pictures with the bearer, and never reads a failure as none', async () => {
+    const path = 'GET /v1/locations/7/radar/frames'
+    const answer = {
+      data: [{ time: T, url: '/api/v1/locations/7/radar/frames/x.png' }],
+      picture: {
+        width_px: 480,
+        height_px: 480,
+        miles_per_pixel: 1 / 6,
+        site_x: 240,
+        site_y: 240,
+      },
+      scale: [{ dbz: 20, color: '#4bd694' }],
+      source: 'Radar: NOAA/National Weather Service',
+    }
+    routes[path] = () => answer
+    expect(await api.fetchSiteRadar(7, 'tok')).toEqual(answer)
+    expect(calls[0].headers.get('authorization')).toBe('Bearer tok')
+    expect(calls[0].path).not.toMatch(/catalogue|_site/)
+    for (const [status, code] of [
+      [404, 'not_found'],
+      [503, 'unavailable'],
+    ] as const) {
+      routes[path] = () => v1err(status, code, 'no')
+      await expect(api.fetchSiteRadar(7, 'tok')).rejects.toMatchObject({
+        name: 'ApiV1Error',
+        status,
+      })
+    }
+  })
+
   it('fall back to no panel and no alerts for a member', async () => {
     routes['GET /v1/locations/7/weather'] = () => v1err(404, 'not_found', 'x')
     routes['GET /v1/locations/7/conditions'] = () =>

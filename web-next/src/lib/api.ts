@@ -51,6 +51,7 @@ import type {
   ReviewQueue,
   ServedAd,
   SiteConditionsLine,
+  SiteRadar,
   StaffBilling,
   State,
   StreamDetail,
@@ -509,6 +510,20 @@ export async function fetchSiteLightningStrikes(
     token,
   )
   return res.data ?? []
+}
+
+/**
+ * The last hour's weather radar pictures around one of the caller's
+ * locations. The pictures themselves are fetched with the bearer token too
+ * (`useArchiveImages`). Throws when radar cannot be had: 404 for a location
+ * with no coordinates or outside NOAA's coverage, 503 when NOAA is down,
+ * which must never read as "no rain".
+ */
+export async function fetchSiteRadar(
+  locationId: number,
+  token?: string | null,
+): Promise<SiteRadar> {
+  return v1<SiteRadar>('GET', `/locations/${locationId}/radar/frames`, token)
 }
 
 /** NWS alerts in force at one of the caller's locations; `[]` on any failure. */

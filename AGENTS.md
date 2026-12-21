@@ -425,6 +425,7 @@ new-nationcam/                        # Repo root
         fake.go                       # In-memory Provider for tests
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
       places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake; refresh.go re-fetches stored coordinates (DAN-636)
+      radar/                          # Weather radar around a location (DAN-641): the Source interface, noaa.go (the only NOAA map server code), the Service (grid cells, cache, backoff), a Fake
       mail/                           # Sending mail (DAN-593): the Sender interface, jmap.go (the only JMAP code), the Queue, templates/, a Fake
       people/                         # What signed-in people are called (DAN-593): from the token or OIDC userinfo into the people table
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
@@ -2515,6 +2516,64 @@ location; nothing about them changed.
   (`TEST_DATABASE_URL`); `web-next/src/lib/siteBadge.test.ts`,
   `lib/v1/siteConditions.test.ts` and the site cases in `lib/api.test.ts`.
 
+### Radar
+
+DAN-641. Weather radar around a member's location: a picture with the site in
+the middle and the 10 and 30 mile rings, and the last hour as a loop. It exists
+because the Windy map of the public pages would send a private site's
+coordinates to a third party. Public pages keep that map and have no radar of
+ours.
+
+- **Source.** The National Weather Service's own map server,
+  `opengeo.ncep.noaa.gov` (GeoServer, OGC WMS 1.3.0), layers
+  `{region}_bref_qcd`: MRMS quality-controlled base reflectivity, 1 km.
+  - *Terms*, read 2026-12-20: the service's capabilities state `Fees: none` and
+    `AccessConstraints: none`. NWS information is in the public domain and may
+    be used without charge for any lawful purpose, commercial included, as long
+    as it is not claimed as one's own, does not imply an endorsement, and is
+    not altered and then presented as official
+    (https://www.weather.gov/disclaimer). No key and no stated rate limit; the
+    same page asks to match requests to how often the data changes, and to try
+    no more than once a minute when a service is down.
+  - *Coverage*: lower 48, Alaska, Hawaii, Puerto Rico and the Caribbean, Guam
+    (`radar.Regions`). *Frames*: about one every two minutes, seen one to two
+    minutes after its time, kept two hours.
+  - **A time it has no picture for is answered 200 with an empty picture**, which
+    would read as "no rain". `Service.Picture` therefore asks only for a time on
+    the layer's own list. Keep that check.
+- **The site is never told to NOAA.** `radar.CellFor` asks for a whole square
+  degree with a margin (about 210 miles across), the same request for every
+  place in it. The picture around the place is cut out in `around`
+  (`picture.go`): true miles in every direction by the same sphere
+  `lightning.DistanceMi` uses, nearest pixel, no colour of our own.
+- **The package** (`internal/radar`): the `Source` interface, `noaa.go` (the only
+  file that knows NOAA: fixed host, no redirects, 5 s, 2 MB, content type
+  checked, one retry on a 5xx, none on a 429), `service.go`, a `Fake`. The
+  `Service` keeps cells in Redis under `radar:cell:{region}:{box}:{time}` and
+  lists under `radar:times:{region}`: public radar, no location in a key. Each is
+  fetched once for everyone waiting, at most 4 at a time, 8 s an answer. After a
+  failure NOAA is not asked for a minute (a 429: what `Retry-After` says, 1 to 10
+  minutes) and there is one WARN with a fixed reason and no address. A newest
+  picture older than 30 minutes counts as unavailable.
+- **Operations** (`apiv1/siteradar.go`, `read:weather`, through `siteLocation`
+  like the other readings): `list-location-radar-frames` and
+  `get-location-radar-frame` (PNG, `metaSessionUncounted`). Contract:
+  `docs/api-v1-conventions.md`, "Radar". The list is an AI connector tool; the
+  picture is not, since a tool's answer is text.
+- **Web**: `components/site/SiteRadarSection.tsx` on the site page (list polled
+  every 2 minutes while visible; pictures through `useArchiveImages`; the hour
+  is fetched only on Play) and `SiteRadarPicture.tsx` (the drawing), with the
+  rules in `lib/siteRadar.ts`. 404 or 403: no card. Anything else: "unavailable",
+  never an empty picture. No base map, no request to anyone but our API, and the
+  paths are not in `siteRoutes.ts`.
+- **The colour scale** (`radar.Scale`) was read off the legend NOAA publishes for
+  the layer.
+- **Not here**: keeping radar as evidence, pan and zoom, Overwatch or public
+  pages, forecast radar. No env var, no schema change. Deploy order: api, then
+  web-next (an older API answers 404 and the card is left out).
+- **Tests**: `internal/radar/radar_test.go`, `apiv1/siteradar_test.go`,
+  `web-next/src/lib/siteRadar.test.ts` and a case in `lib/api.test.ts`.
+
 ### Conditions on frames
 
 DAN-577 step 3. A member's archived photo says what the weather recorder
@@ -4022,7 +4081,8 @@ Rules learned while running Home sessions on this repo; every worker reads them.
   A v1 operation that answers one image for the web app's thumbnails sets
   `Metadata: {metaSessionUncounted: true}` (`apiv1/ratelimit.go`): a sign-in
   session's calls to it are not counted against its 600 a minute, a token's
-  are. Today: `get-camera-still` and `get-camera-frame`.
+  are. Today: `get-camera-still`, `get-camera-frame` and
+  `get-location-radar-frame`.
   A location that still holds a camera is never deleted in v1, by staff
   either (`deleteEmptyLocation` in `apiv1/locations.go`: lock the row, count,
   delete, one transaction; 409 otherwise). `videos.sublocation_id` is
