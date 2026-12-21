@@ -29,6 +29,10 @@ const ALLOWED: Record<string, Array<string>> = {
     // One archived still with the stamp printed on it, as a JPEG (DAN-634):
     // the public Archive page's download. The body is passed on as it came.
     '/catalogue/cameras/:x/:x/:x/frames/:x/:x/stamped.jpg',
+    // Our own base map (DAN-646): its style, tiles and letters.
+    '/catalogue/map/style',
+    '/catalogue/map/tiles/:x/:id/:id/:id',
+    '/catalogue/map/glyphs/:x/:x',
     '/catalogue/posts',
     '/catalogue/posts/:x',
     '/catalogue/events',

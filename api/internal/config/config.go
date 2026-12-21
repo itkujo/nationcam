@@ -132,6 +132,11 @@ type Config struct {
 	// address lookup is not set up. Never logged.
 	GoogleMapsKey string
 
+	// BasemapPath is the map data file (BASEMAP_PATH, DAN-646): a PMTiles
+	// archive put on a volume by hand. "" or no file there: no map, the map
+	// operations answer 503.
+	BasemapPath string
+
 	// Mail (DAN-593). NationCam sends through its own mail server, over JMAP.
 	// Without MailJMAPURL, MailFrom and a credential (MailJMAPToken, or
 	// MailJMAPUser with MailJMAPPassword) mail is not set up: invitations are
@@ -243,6 +248,7 @@ func Load() (*Config, error) {
 		WeatherRecorderEnabled: envBool("WEATHER_RECORDER_ENABLED", true),
 		OpenMeteoAPIKey:        strings.TrimSpace(os.Getenv("OPEN_METEO_API_KEY")),
 		GoogleMapsKey:          strings.TrimSpace(os.Getenv("GOOGLE_MAPS_KEY")),
+		BasemapPath:            strings.TrimSpace(os.Getenv("BASEMAP_PATH")),
 		MailJMAPURL:            strings.TrimSpace(os.Getenv("MAIL_JMAP_URL")),
 		MailJMAPUser:           strings.TrimSpace(os.Getenv("MAIL_JMAP_USER")),
 		MailJMAPPassword:       strings.TrimSpace(os.Getenv("MAIL_JMAP_PASSWORD")),

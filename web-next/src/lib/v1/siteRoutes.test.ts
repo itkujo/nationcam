@@ -28,6 +28,27 @@ describe('isSitePath', () => {
     }
   })
 
+  it('forwards our own base map, and only its files', () => {
+    const map = '/catalogue/map'
+    for (const path of [
+      '/style',
+      '/tiles/1f0c9a2e/13/1939/3398',
+      '/glyphs/noto-sans-regular/0-255',
+    ]) {
+      expect(isSitePath('GET', map + path), path).toBe(true)
+      expect(isSitePath('POST', map + path), path).toBe(false)
+    }
+    for (const path of [
+      '',
+      '/tiles/1f0c9a2e/13/1939',
+      '/tiles/1f0c9a2e/13/1939/x',
+      '/tiles/../13/1939/3398',
+      '/glyphs/..%2Fstyle.json/0-255',
+      '/glyphs/../0-255',
+    ])
+      expect(isSitePath('GET', map + path), path).toBe(false)
+  })
+
   it('forwards the stamped still and no other file under a frame', () => {
     const frame = '/catalogue/cameras/la/pier/cam/frames/2026-12-01/0915.jpg'
     expect(isSitePath('GET', `${frame}/stamped.jpg`)).toBe(true)

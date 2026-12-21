@@ -241,12 +241,13 @@ func run() error {
 	}
 
 	addresses := addressLookup(cfg.GoogleMapsKey)
+	groundMap := openBasemap(cfg.BasemapPath)
 
 	// ── Mail (DAN-593, optional) ───────────────────────────────────
 	// nil unless MAIL_JMAP_URL, MAIL_FROM and a credential are set.
 	mailQueue := newMail(cfg, db.New(pool))
 
-	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses, mailQueue, people.New(db.New(pool), cfg.AuthIssuer))
+	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses, mailQueue, people.New(db.New(pool), cfg.AuthIssuer), groundMap)
 
 	// ── Snapshot archive job ───────────────────────────────────────
 	// One watermarked still per active camera every 15 minutes (every 1 or 5

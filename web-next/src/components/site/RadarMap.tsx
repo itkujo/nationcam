@@ -1,0 +1,506 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  CloudOff,
+  Loader2,
+  LocateFixed,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+} from 'lucide-react'
+import { Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { SiteRadarMap } from '@/lib/types'
+import { RadarLayer } from '@/components/site/radarLayer'
+import { fetchPrivateImage } from '@/lib/api'
+import { MAP_CREDIT, overlayBefore } from '@/lib/baseMap'
+import { RadarFrames } from '@/lib/radarFrames'
+import { legendGradient, loopAt, ringShapes, viewAround } from '@/lib/radarMap'
+import { formatAt } from '@/lib/siteHistory'
+
+// Our own copy of the worker, served with the page's other files.
+setWorkerUrl(workerUrl)
+
+/** The base map is drawn to street level at 13; closer than this the radar's
+ *  one-kilometre squares say nothing more. */
+const CLOSEST = 14
+/** A map that has not drawn itself by now is not going to. */
+const LOAD_MS = 25_000
+const GRACE_MS = 5_000
+
+const FONT = ['noto-sans-medium']
+
+/** The site and its 10 and 30 mile rings, on top of everything. */
+function siteLayers(): Array<LayerSpecification> {
+  const onLines = ['==', ['geometry-type'], 'LineString'] as const
+  return [
+    {
+      id: 'rings-edge',
+      type: 'line',
+      source: 'rings',
+      filter: onLines as never,
+      paint: { 'line-color': '#05070a', 'line-width': 4, 'line-opacity': 0.4 },
+    },
+    {
+      id: 'rings',
+      type: 'line',
+      source: 'rings',
+      filter: onLines as never,
+      paint: {
+        'line-color': '#f3f2ec',
+        'line-width': 1.25,
+        'line-opacity': 0.75,
+      },
+    },
+    {
+      id: 'ring-labels',
+      type: 'symbol',
+      source: 'rings',
+      filter: ['has', 'label'],
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-font': FONT,
+        'text-size': 12,
+        'text-anchor': 'bottom-left',
+        'text-offset': [0.3, -0.2],
+        'text-allow-overlap': true,
+      },
+      paint: {
+        'text-color': '#f3f2ec',
+        'text-halo-color': 'rgba(5, 7, 10, 0.85)',
+        'text-halo-width': 1.5,
+      },
+    },
+    {
+      id: 'site-halo',
+      type: 'circle',
+      source: 'site',
+      paint: { 'circle-radius': 13, 'circle-color': 'rgba(255, 90, 0, 0.28)' },
+    },
+    {
+      id: 'site',
+      type: 'circle',
+      source: 'site',
+      paint: {
+        'circle-radius': 6,
+        'circle-color': '#ff5a00',
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2,
+      },
+    },
+  ]
+}
+
+/** The view the card opens on: the rings with some room around them, clear of
+ *  the controls, which on a narrow map are stacked along the bottom. */
+function opening(site: { lat: number; lng: number }, el: HTMLElement | null) {
+  const narrow = (el?.clientWidth ?? 0) < 900
+  return {
+    bounds: viewAround(site, narrow ? 36 : 48),
+    padding: narrow ? { top: 52, bottom: 136, left: 8, right: 8 } : 8,
+  }
+}
+
+const chip =
+  'rounded-lg border border-white/10 bg-[#0c0e12]/85 text-[#f3f2ec] shadow-lg backdrop-blur-sm'
+const mapButton =
+  'flex h-10 w-10 items-center justify-center text-[#f3f2ec] transition-colors duration-150 hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff5a00]'
+
+/**
+ * Radar on a real map (DAN-646): our own base map, NOAA's echoes smoothed
+ * over it, the site and its rings, and the last hour as a blended loop.
+ * Loaded only when the card comes near the screen, since the map library is
+ * large. Everything it asks for is our own address. `onFail` is called when
+ * the map cannot be drawn here, and the page shows the plain picture instead.
+ */
+export default function RadarMap({
+  radar,
+  stale,
+  style,
+  zone,
+  getToken,
+  onFail,
+}: {
+  radar: SiteRadarMap
+  /** The last refresh failed: what is drawn would no longer be now. */
+  stale: boolean
+  /** With whole addresses (`resolveStyle`). */
+  style: StyleSpecification
+  zone: string
+  getToken: () => Promise<string | null>
+  onFail: () => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const map = useRef<MapLibre | null>(null)
+  const layer = useRef<RadarLayer | null>(null)
+  const latest = useRef({ getToken, onFail })
+  latest.current = { getToken, onFail }
+
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const [store, setStore] = useState<RadarFrames<ImageBitmap> | null>(null)
+  const [playing, setPlaying] = useState(false)
+  // The frame stopped at; null follows the newest.
+  const [stopped, setStopped] = useState<string | null>(null)
+  // The frame a running loop is on.
+  const [passing, setPassing] = useState<string | null>(null)
+
+  const { site, grid, scale } = radar
+  const home = () => {
+    const { bounds, padding } = opening(site, box.current)
+    map.current?.fitBounds(bounds, { padding })
+  }
+
+  useEffect(() => {
+    if (!box.current) return
+    const frames = new RadarFrames<ImageBitmap>(async (url) => {
+      const blob = await fetchPrivateImage(url, await latest.current.getToken())
+      // The pixels are numbers: no colour profile may touch them.
+      return createImageBitmap(blob, {
+        colorSpaceConversion: 'none',
+        premultiplyAlpha: 'none',
+      })
+    }, redraw)
+
+    let m: MapLibre
+    let over = false
+    const fail = () => {
+      if (!over) latest.current.onFail()
+      over = true
+    }
+    try {
+      const b = grid.bounds
+      const start = opening(site, box.current)
+      m = new MapLibre({
+        container: box.current,
+        style,
+        bounds: start.bounds,
+        fitBoundsOptions: { padding: start.padding },
+        // The radar's whole area: there is nothing to see past it.
+        maxBounds: [b.west, b.south, b.east, b.north],
+        maxZoom: CLOSEST,
+        // The page scrolls past the map: zooming takes Ctrl or two fingers.
+        cooperativeGestures: true,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        rollEnabled: false,
+        // The credits are always on show, in the card's own words.
+        attributionControl: false,
+        locale: {
+          'Map.Title':
+            'Weather radar map around the site. Arrow keys move it, plus and minus zoom.',
+        },
+      })
+    } catch {
+      frames.dispose()
+      fail()
+      return
+    }
+    m.touchZoomRotate.disableRotation()
+    m.keyboard.disableRotation()
+    map.current = m
+
+    const radarLayer = new RadarLayer({ grid, scale }, frames.pictures)
+    m.once('style.load', () => {
+      try {
+        m.addLayer(radarLayer, overlayBefore(style))
+        m.addSource('rings', {
+          type: 'geojson',
+          data: ringShapes(site),
+          tolerance: 0, // a circle stays round when it is small
+        })
+        m.addSource('site', {
+          type: 'geojson',
+          data: {
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'Point', coordinates: [site.lng, site.lat] },
+          },
+        })
+        for (const l of siteLayers()) m.addLayer(l)
+        layer.current = radarLayer
+        setStore(frames)
+      } catch {
+        fail()
+      }
+    })
+    m.on('webglcontextlost', fail)
+    // One tile that fails is a gap in the map, not the end of it.
+    m.on('error', () => {})
+
+    let loaded = false
+    m.once('load', () => {
+      loaded = true
+    })
+    const timer = setTimeout(
+      // Nothing is drawn in a window nobody can see, and frames only come
+      // again once someone can: then the map gets a moment more.
+      () =>
+        requestAnimationFrame(() =>
+          setTimeout(() => !loaded && fail(), GRACE_MS),
+        ),
+      LOAD_MS,
+    )
+
+    return () => {
+      over = true
+      clearTimeout(timer)
+      layer.current = null
+      map.current = null
+      m.remove()
+      frames.dispose()
+    }
+    // The page gives this component a new key when the place changes.
+  }, [])
+
+  const list = radar.data
+  const newest = list[list.length - 1]
+  const chosen = list.find((f) => f.url === stopped) ?? newest
+
+  // The frame being looked at first, the rest only once somebody wants them.
+  const all = playing || stopped !== null
+  useEffect(() => {
+    if (!store) return
+    const rest = all ? list.map((f) => f.url).reverse() : [newest.url]
+    store.want([...new Set([chosen.url, ...rest])])
+  }, [store, all, list, chosen.url, newest.url])
+  // A frame that failed is asked for again when the list is refreshed.
+  useEffect(() => store?.retry(), [store, list])
+
+  const has = (url: string) => store?.pictures.has(url) ?? false
+  const ready = list.filter((f) => has(f.url))
+  const settled = list.every((f) => has(f.url) || store?.failed.has(f.url))
+  const running = playing && settled && ready.length > 1
+  const readyKey = ready.map((f) => f.url).join()
+
+  useEffect(() => {
+    if (playing && settled && ready.length < 2) setPlaying(false)
+  }, [playing, settled, ready.length])
+
+  useEffect(() => {
+    if (!running || stale) return
+    const urls = readyKey.split(',')
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let began: number | null = null
+    let frame = requestAnimationFrame(function step(now) {
+      began ??= now
+      const at = loopAt(now - began, urls.length)
+      const from = urls[at.from]
+      const to = urls[at.to]
+      layer.current?.show(from, to, still ? 0 : at.mix)
+      setPassing(!still && at.mix >= 0.5 ? to : from)
+      frame = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [running, readyKey, stale])
+
+  // What the map shows when no loop runs. A frame on its way leaves the last
+  // one up and says so: an empty map would read as "no rain".
+  const shown = useRef<string | null>(null)
+  if (has(chosen.url)) shown.current = chosen.url
+  else if (store?.failed.has(chosen.url) || !has(shown.current ?? ''))
+    shown.current = null
+  const drawn = shown.current
+  useEffect(() => {
+    if (stale) layer.current?.show(null)
+    else if (!running) layer.current?.show(drawn)
+  }, [running, drawn, stale, store])
+
+  const passingFrame = running && list.find((f) => f.url === passing)
+  const current = passingFrame || chosen
+  const time = formatAt(current.time, zone)
+  const note = stale
+    ? null
+    : has(current.url)
+      ? null
+      : store?.failed.has(current.url)
+        ? 'could not be loaded'
+        : 'loading'
+
+  const toggle = () => {
+    // Paused where the loop was, or following the newest again.
+    if (playing)
+      setStopped(running && passing && passing !== newest.url ? passing : null)
+    setPlaying(!playing)
+  }
+  const legend = useMemo(() => legendGradient(scale), [scale])
+
+  return (
+    <figure className="m-0">
+      <div className="relative isolate h-[460px] overflow-hidden rounded-xl border border-border bg-[#191d24] sm:h-[540px] xl:h-[620px]">
+        <div ref={box} className="h-full w-full" data-testid="radar-map" />
+
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
+          {stale ? (
+            <p
+              role="status"
+              className={`${chip} mb-0 flex items-start gap-2 px-3 py-2 text-sm`}
+            >
+              <CloudOff
+                size={14}
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+              />
+              Weather radar is unavailable right now. That does not mean there
+              is no rain.
+            </p>
+          ) : (
+            <p
+              className={`${chip} mb-0 px-3 py-2 text-sm font-semibold tabular-nums`}
+              data-testid="radar-map-time"
+            >
+              {time}
+              {note ? (
+                <span className="font-normal text-[#a1a8b5]"> · {note}</span>
+              ) : (
+                current === newest && (
+                  <span className="font-normal text-[#a1a8b5]"> · latest</span>
+                )
+              )}
+            </p>
+          )}
+          <div
+            className={`${chip} pointer-events-auto flex shrink-0 flex-col divide-y divide-white/10 overflow-hidden`}
+          >
+            <button
+              type="button"
+              className={mapButton}
+              aria-label="Zoom in"
+              title="Zoom in"
+              onClick={() => map.current?.zoomIn()}
+            >
+              <Plus size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={mapButton}
+              aria-label="Zoom out"
+              title="Zoom out"
+              onClick={() => map.current?.zoomOut()}
+            >
+              <Minus size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={mapButton}
+              aria-label="Back to the site"
+              title="Back to the site"
+              onClick={home}
+            >
+              <LocateFixed size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="absolute inset-x-3 bottom-3 z-10 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+          <div
+            className={`${chip} flex items-center gap-3 py-1.5 pr-4 pl-1.5 lg:w-[420px]`}
+          >
+            <button
+              type="button"
+              onClick={toggle}
+              disabled={stale || list.length < 2}
+              aria-label={playing ? 'Pause' : 'Play the last hour'}
+              title={playing ? 'Pause' : 'Play the last hour'}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#ff5a00] text-[#0c0e12] transition-colors duration-150 hover:bg-[#ff7426] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3f2ec] disabled:opacity-50"
+            >
+              {!playing ? (
+                <Play size={16} aria-hidden="true" />
+              ) : settled ? (
+                <Pause size={16} aria-hidden="true" />
+              ) : (
+                <Loader2
+                  size={16}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+            <input
+              type="range"
+              className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5a00]"
+              aria-label="Time of the radar picture"
+              aria-valuetext={time}
+              min={0}
+              max={Math.max(list.length - 1, 1)}
+              step={1}
+              value={list.indexOf(current)}
+              disabled={stale || list.length < 2}
+              onChange={(e) => {
+                const f = list[Number(e.target.value)]
+                setPlaying(false)
+                setStopped(f === newest ? null : f.url)
+              }}
+            />
+          </div>
+          <div className={`${chip} px-3 py-2 lg:w-[300px]`}>
+            <RadarMapLegend scale={scale} gradient={legend} />
+          </div>
+        </div>
+      </div>
+      <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-label">
+        <span>
+          Rings are 10 and 30 miles from the site. No color means the radars saw
+          no precipitation; they can miss it behind mountains or far from a
+          radar.
+        </span>
+        <span data-testid="radar-map-credits">
+          Map{' '}
+          <a
+            href={MAP_CREDIT.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-text"
+          >
+            {MAP_CREDIT.label}
+          </a>{' '}
+          · {radar.source}
+        </span>
+      </figcaption>
+    </figure>
+  )
+}
+
+/** The colours and what they mean. The bar is made by the function that
+ *  colours the map, over the map's own ground. */
+function RadarMapLegend({
+  scale,
+  gradient,
+}: {
+  scale: SiteRadarMap['scale']
+  gradient: string
+}) {
+  const first = scale[0].dbz
+  const span = scale[scale.length - 1].dbz - first
+  const at = (dbz: number) => `${((dbz - first) / span) * 100}%`
+  return (
+    <div
+      role="img"
+      aria-label={`Radar colors by echo strength, from ${first} dBZ, light, to ${first + span} dBZ, severe. Higher is heavier precipitation.`}
+    >
+      <div className="mb-1 flex justify-between text-[11px] text-[#c9cfd6]">
+        <span>Light</span>
+        <span>Moderate</span>
+        <span>Heavy</span>
+        <span>Severe</span>
+      </div>
+      <div className="h-2 rounded-full bg-[#191d24]">
+        <div className="h-full rounded-full" style={{ background: gradient }} />
+      </div>
+      <div className="relative mt-1 h-3.5 text-[11px] text-[#a1a8b5] tabular-nums">
+        {[20, 30, 40, 50, 60].map((dbz) => (
+          <span
+            key={dbz}
+            className="absolute -translate-x-1/2"
+            style={{ left: at(dbz) }}
+          >
+            {dbz}
+          </span>
+        ))}
+        <span className="absolute right-0">dBZ</span>
+      </div>
+    </div>
+  )
+}

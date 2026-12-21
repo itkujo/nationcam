@@ -18,6 +18,7 @@ import (
 
 	"github.com/brandon-relentnet/nationcam/api/internal/analytics"
 	"github.com/brandon-relentnet/nationcam/api/internal/archive"
+	"github.com/brandon-relentnet/nationcam/api/internal/basemap"
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/mail"
@@ -170,6 +171,10 @@ type Deps struct {
 	// nil: 503.
 	Radar *radar.Service
 
+	// Basemap is the map data on this server (DAN-646). nil when there is
+	// none: the map operations answer 503.
+	Basemap *basemap.Map
+
 	// AudioStations lists the stations for a camera's player; cameraID 0
 	// means no camera.
 	AudioStations func(ctx context.Context, cameraID int32) []AudioStation
@@ -290,6 +295,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerStaffAnalytics(api, d)
 	registerCatalogue(api, d)
 	registerCatalogueContent(api, d)
+	registerBasemap(api, d)
 	registerContent(api, d)
 	// Say in the document which operations only a signed-in person can call,
 	// so the developers page does not offer them to token holders.

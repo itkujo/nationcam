@@ -130,7 +130,7 @@ func TestEmailedInvitationDB(t *testing.T) {
 	auth := mw.NewAuthWithOptions(mw.AuthOptions{Issuer: idp.URL, Audience: "nationcam"})
 	c, _ := newReadableCache(t)
 	api := NewRouter(pool, c, auth, nil, nil, "", nil, "", t.TempDir(), nil, nil, "", nil, "", 0, false, nil, nil, nil, "", nil, nil, nil, nil,
-		queue, people.New(db.New(pool), idp.URL))
+		queue, people.New(db.New(pool), idp.URL), nil)
 	call := func(bearer, method, path, body string, status int, out any) {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

@@ -79,6 +79,11 @@ services:
       # {video_id}/{YYYY-MM-DD}/{HHMM}.jpg, pruned to 14 days (+ a daily noon
       # frame for a year).
       SNAPSHOTS_DIR: /app/data/snapshots
+      # The base map the site page's radar is drawn on (DAN-646): one file of
+      # about 4.1 GB that is put on the `basemap` volume by hand (AGENTS.md,
+      # "Base map"). No file: the map operations answer 503, the page shows
+      # its plain radar picture, and nothing else changes.
+      BASEMAP_PATH: ${BASEMAP_PATH:-/app/data/basemap/basemap.pmtiles}
       # How many stills the archive's fast lane (cameras photographed every 1
       # or 5 minutes, DAN-208) fetches at once. The 15-minute lane has its own
       # pool of 4 and is not affected.
@@ -145,6 +150,7 @@ services:
     volumes:
       - uploads:/app/data/uploads
       - snapshots:/app/data/snapshots
+      - basemap:/app/data/basemap:ro
 
   # ── Web (nginx + React SPA) — LEGACY, kept for rollback ───
   # Still built and running, but no longer holds the domain after the P1c
@@ -215,3 +221,4 @@ volumes:
   redisdata:
   uploads:
   snapshots:
+  basemap:

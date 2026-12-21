@@ -285,12 +285,30 @@ same queries, caches and visibility rule, with v1 names.
 - Left where they are, as media: stream, still, poster and frame addresses,
   the `stream-token` call, uploads and the ad click redirect.
 
+### Base map
+
+| Operation | Path | Notes |
+| --- | --- | --- |
+| `get-map-style` | `GET /catalogue/map/style` | A MapLibre style (version 8). Its tile and glyph addresses are relative to its own |
+| `get-map-tile` | `GET /catalogue/map/tiles/{build}/{z}/{x}/{y}` | One Mapbox Vector Tile, zoom 0 to 13; 404 where there is no data |
+| `get-map-glyphs` | `GET /catalogue/map/glyphs/{font}/{range}` | 256 letters of a font |
+
+- NationCam's own dark map of the United States and its territories (DAN-646).
+  A page that uses it asks nobody else for anything.
+- **Credit.** A map made with it shows "© OpenStreetMap", linked to
+  https://www.openstreetmap.org/copyright (the `attribution` in the style).
+- 503 `unavailable` on a server without the map data: show something else.
+- Tiles are cached for 30 days: `build` changes with the data. Another build's
+  address still answers, for 5 minutes.
+- An allowance of its own, 3000 requests a minute, apart from the caller's other
+  requests.
+
 ### The website credential
 
 - How the web app uses it: a server render calls
   `${API_URL}/v1/catalogue/...` directly; a browser that is not signed in
   calls the web server's `/_site/catalogue/...`, which forwards an explicit
-  list of Catalogue operations (the GETs, `POST
+  list of Catalogue operations (the GETs, the base map's files gzipped, `POST
   /catalogue/ads/{id}/impression` and `POST /catalogue/submissions`; anything
   else is 404) with the credential and the visitor's address, and passes back
   the status, body, `RateLimit-*`, `Retry-After` and `X-Request-Id`. The key
@@ -1274,6 +1292,8 @@ and tokens.
 | `list-location-alerts` | `GET /locations/{location_id}/alerts` | `read:weather` |
 | `list-location-radar-frames` | `GET /locations/{location_id}/radar/frames` | `read:weather` |
 | `get-location-radar-frame` | `GET /locations/{location_id}/radar/frames/{file}` | `read:weather` |
+| `get-location-radar-map` | `GET /locations/{location_id}/radar/map` | `read:weather` |
+| `get-location-radar-map-frame` | `GET /locations/{location_id}/radar/map/{file}` | `read:weather` |
 | `list-account-site-conditions` | `GET /accounts/{account_id}/site-conditions` | `read:weather` |
 | `list-location-observations` | `GET /locations/{location_id}/observations?from=&to=&source=&limit=&cursor=` | `read:weather` |
 | `list-location-alert-history` | `GET /locations/{location_id}/alerts/history?from=&to=&limit=&cursor=` | `read:weather` |
@@ -1376,6 +1396,33 @@ GET /locations/{location_id}/radar/frames/20270301T115400Z.png      image/png
 - **Credit.** Show `source` with the pictures. NWS data is in the public domain;
   do not present an altered picture as NOAA's.
 - **AI connector.** The list is a tool; the picture, being a file, is not.
+
+**For a map** (DAN-646), the same hour as echo strengths over a wide area:
+
+```text
+GET /locations/{location_id}/radar/map
+{ data: [{ time, url }],                       as above
+  grid: { bounds: { south, west, north, east }, width_px, height_px,
+          floor_dbz: -32, step_dbz: 0.5 },
+  site: { lat, lng },
+  scale: [{ dbz, color, opacity }],
+  source: "Radar: NOAA/National Weather Service" }
+
+GET /locations/{location_id}/radar/map/20270301T115400Z.png         image/png
+```
+
+- **A frame is a grid of numbers**, not a picture to look at: a grey PNG in
+  which 0 is no echo and any other value v is `floor_dbz + v * step_dbz`. It
+  covers `grid.bounds` edge to edge, north up, pixels even in latitude and
+  longitude (EPSG:4326). Do not let a colour profile touch it.
+- **The area** reaches at least 200 miles from the location to each side, except
+  where NOAA's mosaic ends, and is the same for every frame and for every
+  location in the same square degree. There is no other area to ask for.
+- **`scale`** is NationCam's palette for these strengths, straight between the
+  marks, nothing below the first. The numbers are NOAA's.
+- Who may read, the refusals, caching, `url` and credit are as above. These
+  frames do count against a session's allowance; an hour is about 13.
+- The ground to draw it on is the base map: see "Catalogue", "Base map".
 
 ### History and weather days
 
@@ -1609,6 +1656,8 @@ A token's scopes can never exceed what its creator could do.
   `Metadata` (`session_uncounted`, read by the rate-limit step), not a path
   match; a new image operation opts in the same way.
 - Address lookups are also counted on their own: see "Address lookup".
+- The base map's files have an allowance of their own, 3000 a minute for each
+  caller, and do not count against the caller's other requests.
 - The payment provider's webhook has no credential to count by: it allows 600
   signed events a minute in all, and a request whose signature fails is
   refused before it is counted. `start-account-checkout` (10 a day) and

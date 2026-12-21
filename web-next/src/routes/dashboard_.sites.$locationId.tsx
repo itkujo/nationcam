@@ -29,10 +29,12 @@ import {
 import { startPoll } from '@/lib/poll'
 import { ApiV1Error } from '@/lib/v1/http'
 import { useAuth } from '@/hooks/useAuth'
+import { useSiteRadarMap } from '@/hooks/useSiteRadarMap'
 import { identityKey } from '@/lib/dashboardNav'
 import Button, { buttonClasses } from '@/components/Button'
 import SiteConditions from '@/components/site/SiteConditions'
 import SiteForecast from '@/components/site/SiteForecast'
+import SiteRadarMapSection from '@/components/site/SiteRadarMapSection'
 import SiteRadarSection from '@/components/site/SiteRadarSection'
 import StrikeRangePlot from '@/components/site/StrikeRangePlot'
 import WeatherDaysTable from '@/components/site/WeatherDaysTable'
@@ -156,6 +158,7 @@ function SitePage({ id }: { id: number }) {
   const [daysLoading, setDaysLoading] = useState(false)
   const [daysError, setDaysError] = useState('')
   const [conditions, setConditions] = useState<Conditions | null>(null)
+  const radarMap = useSiteRadarMap(id, state === 'ready', token)
 
   // First load: the weather days decide whether the page exists for this
   // caller (the API's 404/403); the rest only adds to it.
@@ -278,11 +281,17 @@ function SitePage({ id }: { id: number }) {
             />
           </div>
           <div className="min-w-0 space-y-10">
-            <SiteRadarSection id={id} zone={zone} getToken={token} />
+            {radarMap === 'picture' && (
+              <SiteRadarSection id={id} zone={zone} getToken={token} />
+            )}
             <StrikesSection id={id} zone={zone} getToken={token} />
             <CamerasHere cameras={cameras} getToken={token} />
           </div>
         </div>
+
+        {radarMap !== 'picture' && radarMap && (
+          <SiteRadarMapSection {...radarMap} zone={zone} />
+        )}
 
         {conditions && (
           <WorkspaceSection id="site-forecast" title="Forecast">

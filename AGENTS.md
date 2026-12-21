@@ -233,6 +233,9 @@ STREAM_SECRETS_KEY=             # openssl rand -hex 32 (64 hexadecimal character
 # Optional — snapshot archive location (docker-compose mounts the `snapshots` volume here)
 SNAPSHOTS_DIR=/app/data/snapshots
 
+# Optional — the base map's data (docker-compose mounts the `basemap` volume here; see "Base map")
+BASEMAP_PATH=/app/data/basemap/basemap.pmtiles   # no file or empty: map operations 503, the radar card shows its plain picture
+
 # Optional — how many stills the archive's fast lane (cameras photographed every
 # 1 or 5 minutes, DAN-208) fetches at once; the 15-minute lane keeps its own 4
 ARCHIVE_FAST_CONCURRENCY=4
@@ -426,6 +429,7 @@ new-nationcam/                        # Repo root
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
       places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake; refresh.go re-fetches stored coordinates (DAN-636)
       radar/                          # Weather radar around a location (DAN-641): the Source interface, noaa.go (the only NOAA map server code), the Service (grid cells, cache, backoff), a Fake
+      basemap/                        # Our own base map (DAN-646): the PMTiles reader, style.json, glyphs/, region.geojson (what to cut out)
       mail/                           # Sending mail (DAN-593): the Sender interface, jmap.go (the only JMAP code), the Queue, templates/, a Fake
       people/                         # What signed-in people are called (DAN-593): from the token or OIDC userinfo into the people table
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
@@ -2564,15 +2568,124 @@ ours.
   every 2 minutes while visible; pictures through `useArchiveImages`; the hour
   is fetched only on Play) and `SiteRadarPicture.tsx` (the drawing), with the
   rules in `lib/siteRadar.ts`. 404 or 403: no card. Anything else: "unavailable",
-  never an empty picture. No base map, no request to anyone but our API, and the
-  paths are not in `siteRoutes.ts`.
+  never an empty picture. No request to anyone but our API, and the paths are
+  not in `siteRoutes.ts`. Since DAN-646 this card is the **fallback** of the map
+  below.
 - **The colour scale** (`radar.Scale`) was read off the legend NOAA publishes for
   the layer.
-- **Not here**: keeping radar as evidence, pan and zoom, Overwatch or public
-  pages, forecast radar. No env var, no schema change. Deploy order: api, then
-  web-next (an older API answers 404 and the card is left out).
+- **Not here**: keeping radar as evidence, Overwatch or public pages, forecast
+  radar. Deploy order: api, then web-next (an older API answers 404 and the card
+  is left out).
 - **Tests**: `internal/radar/radar_test.go`, `apiv1/siteradar_test.go`,
   `web-next/src/lib/siteRadar.test.ts` and a case in `lib/api.test.ts`.
+
+#### The radar map
+
+DAN-646. What the site page shows when it can: our own base map (next section),
+radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop.
+
+- **One area, one request.** `radar.MapArea` is whole degrees around the site's
+  square degree, at least 200 miles past it, clipped to the mosaic: the same for
+  every site in the cell. A frame is one NOAA request (`Service.MapPicture`, the
+  same service, limits, cache and "only listed times" rule as above, keys
+  `radar:cell:dbz:…`). The map cannot be panned past it (`maxBounds`), so
+  moving about asks nothing more of NOAA, or of us but map tiles.
+- **A frame is numbers, not a picture**: a grey PNG, 100 pixels a degree, where 0
+  is no echo and v is `-32 + v * 0.5` dBZ. NOAA's layer has no numbers behind
+  it, so `strengths` (`mapview.go`) reads them back from the colours by the
+  layer's own published legend (`noaa_legend.png`). A picture in which more than
+  2% of the echoes are in colours the legend lacks is refused (503): NOAA would
+  have changed its colours.
+- **Smoothed first, coloured after** (`components/site/radarLayer.ts`, a WebGL
+  layer), so a colour on the map is always the legend's colour for a strength.
+  Smoothing may move a value by 5 dBZ at most. A fade between two pictures is
+  between their colours. The palette (`radar.MapScale`) is ours; the numbers mean
+  what NOAA's mean, and `radarMap.test.ts` and `mapview_test.go` hold both ends.
+- **Operations** (`apiv1/siteradarmap.go`, `read:weather`, through
+  `siteLocation`): `get-location-radar-map`, `get-location-radar-map-frame`.
+- **Web.** `useSiteRadarMap` decides between map and picture card: no WebGL 2, no
+  map data (503), an older API (404), no radar at the start, a library that will
+  not load, a lost graphics context, or a map not drawn within 30 seconds all
+  give the picture card, which then follows its own rules. A refresh that fails
+  later takes the radar off the map and says it is unavailable.
+  `SiteRadarMapSection` imports `RadarMap` (MapLibre GL JS 6, BSD-3) only when the
+  card is near the screen: 269 KB of script, 145 KB of worker and 10 KB of CSS,
+  gzipped, on that page only. Keep the import awaited in a try: the bundler hides
+  a `.then(ok, failed)` from its own loading errors.
+- Wheel zoom takes Ctrl (two fingers on a phone), so the page scrolls past the
+  map. The newest frame loads first; the hour only on Play or when scrubbed.
+- MapLibre's stylesheet sets `position: relative` on the element it is given:
+  size that element with `h-full`, not `absolute inset-0`.
+
+### Base map
+
+DAN-646. A dark, quiet map of the United States and its territories that we
+serve ourselves, for any page. Nobody else is asked for anything, so nobody
+learns where a private site is. **Do not add a source, sprite, font or tile
+address of another host to it.** `TestStyleAsksNobodyElse` and `resolveStyle`
+(`web-next/src/lib/baseMap.ts`) refuse one.
+
+- **Data**: Protomaps' daily basemap build (vector tiles, PMTiles), made from
+  OpenStreetMap. Read on the publishers' pages 2026-12-21: distributed as a
+  Produced Work under the ODbL, commercial use allowed, **"© OpenStreetMap" must
+  be shown on or beside every map**, linked to openstreetmap.org/copyright
+  (`MAP_CREDIT`); its builds may not be hotlinked, hence our own copy.
+  Letters: Noto Sans, SIL OFL 1.1, in the binary (`glyphs/`, with its licence;
+  from protomaps/basemaps-assets `028c18f`). No sprites. The style is ours.
+- **Size decides the depth.** Measured from the index of build 20261220 for our
+  region: zoom 10 0.4 GB, 11 0.8, 12 1.8, **13 4.1**, 14 8.6, 15 18.4. Zoom 13
+  has residential streets, and the library draws it larger from there; each
+  level more doubles the file for detail a radar does not need.
+- **`internal/basemap`**: `pmtiles.go` reads the archive (our own reader, no
+  dependency; it refuses a file cut short), `basemap.go` the tiles, style and
+  letters, `style.json` the drawing. The numbers of a tile are only compared
+  with the archive's index and never become a path. A tile's address holds a
+  hash of the file's header, so a browser keeps a tile for 30 days and a new
+  file has new addresses.
+- **Operations** (`apiv1/basemap.go`, tag Catalogue, any credential):
+  `get-map-style`, `get-map-tile`, `get-map-glyphs`. Their own allowance, 3000 a
+  minute per caller (`metaMapRate`). The site reads them through `/_site`, which
+  gzips them for the browser.
+- **Off** (`BASEMAP_PATH` empty, or no usable file): one info line at boot, 503,
+  and the picture card. The file is opened once, at boot.
+- **Put it on the server, or bring it up to date** (once or twice a year is
+  plenty; needs 4.1 GB free, twice that for an update; the running api keeps the
+  old file until it is restarted):
+
+```bash
+# On the Docker host. 1. The stack's prefix: what stands before "_snapshots".
+docker volume ls --format '{{.Name}}' | grep '_snapshots$'
+P=<that prefix>
+
+# 2. The volume, as Compose would make it. Skip this if it exists already.
+docker volume create --label com.docker.compose.project=$P \
+  --label com.docker.compose.volume=basemap ${P}_basemap
+
+# 3. The area to cut out (the same as api/internal/basemap/region.geojson).
+mkdir -p /tmp/basemap && cat > /tmp/basemap/region.geojson <<'JSON'
+{"type":"MultiPolygon","coordinates":[[[[-126,48.4],[-125.2,39.8],[-121.5,33.6],[-118,32],[-115,32],[-111,30.7],[-107,31.1],[-103,28.3],[-100,25.7],[-96.5,25.4],[-94,28.5],[-88,28.5],[-84,24.2],[-81.5,23.9],[-79.3,25],[-79,31.5],[-74.8,35],[-73,39.8],[-69.5,41],[-65.9,44.2],[-66,47.6],[-69,48],[-71.2,45.7],[-76,45.2],[-78.8,43.9],[-81.8,43.5],[-82,46.3],[-84,47.2],[-88.5,48.9],[-94,49.3],[-95.5,49.9],[-123.5,49.6],[-125.8,49.6],[-126,48.4]]],[[[-173,64.2],[-170,58],[-180,53],[-180,50.8],[-170,51.5],[-157,55],[-150,58],[-140,58.8],[-134.5,54.2],[-129.5,54.2],[-129.2,55.8],[-133.5,59.6],[-140,60.8],[-140,71.5],[-170,72],[-173,64.2]]],[[[-160.9,18.6],[-154.5,18.6],[-154.5,22.6],[-160.9,22.6],[-160.9,18.6]]],[[[-68.2,17.4],[-64.3,17.4],[-64.3,18.8],[-68.2,18.8],[-68.2,17.4]]],[[[144.4,13],[146.2,13],[146.2,15.5],[144.4,15.5],[144.4,13]]],[[[-171.2,-14.7],[-169.2,-14.7],[-169.2,-13.9],[-171.2,-13.9],[-171.2,-14.7]]]]}
+JSON
+
+# 4. Cut it out of a daily build. Builds are kept for about a week: DAY is
+#    yesterday's date. About 4.1 GB is downloaded.
+DAY=$(date -u -d yesterday +%Y%m%d)
+docker run --rm -v ${P}_basemap:/data -v /tmp/basemap:/in:ro \
+  protomaps/go-pmtiles:v1.31.2 extract \
+  https://build.protomaps.com/$DAY.pmtiles /data/new.pmtiles \
+  --region=/in/region.geojson --maxzoom=13
+
+# 5. Look at the size (about 4.1 GB), then put it in place.
+docker run --rm -v ${P}_basemap:/data alpine:3.21 \
+  sh -c 'ls -l /data && mv /data/new.pmtiles /data/basemap.pmtiles'
+
+# 6. Restart the api (or deploy). Its log says "base map is on".
+```
+
+- **Left out**: the Aleutians west of 180°, where no radar reaches either.
+- **Tests**: `internal/basemap/basemap_test.go` (reader, refused files, glyph
+  names, the style, the region against 38 places), `apiv1/basemap_test.go`,
+  `cmd/server/basemap_test.go`, `web-next/src/lib/baseMap.test.ts`,
+  `radarMap.test.ts`, `radarFrames.test.ts`.
 
 ### Conditions on frames
 

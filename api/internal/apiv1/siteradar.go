@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -81,9 +80,6 @@ func radarFail(ctx context.Context, err error) error {
 }
 
 func registerSiteRadar(api huma.API, d Deps, who string) {
-	off := func(ctx context.Context) error {
-		return fail(ctx, http.StatusServiceUnavailable, "weather radar is not available on this server")
-	}
 	const what = " Precipitation as NOAA's weather radars see it (the MRMS base reflectivity mosaic of the National Weather Service), for the lower 48 states, Alaska, Hawaii, Puerto Rico and the Caribbean, and Guam. " +
 		"A place outside those answers 404. 503 when NOAA cannot be reached or its newest picture is more than 30 minutes old: treat that as unknown, never as no rain. " +
 		"The location is not sent to NOAA: a whole square degree or more of the map is asked for and the picture is cut out here."
@@ -103,7 +99,7 @@ func registerSiteRadar(api huma.API, d Deps, who string) {
 			return nil, err
 		}
 		if d.Radar == nil {
-			return nil, off(ctx)
+			return nil, radarOff(ctx)
 		}
 		times, err := d.Radar.Frames(ctx, site.Lat, site.Lng)
 		if err != nil {
@@ -131,25 +127,21 @@ func registerSiteRadar(api huma.API, d Deps, who string) {
 		Summary:     "Get one weather radar picture around one of an account's locations",
 		Description: "The PNG itself: 480 by 480 pixels, north up, the location in the middle, 40 miles to each side. Transparent where no precipitation was seen, which includes places no radar sees (behind mountains, far from a radar). " +
 			"Use the `url` from `list-location-radar-frames`; any other time answers 404. Nothing is drawn on it: the credit in the list's `source` belongs beside it. " + imageRateNote + what + who,
-		Tags:     []string{tagSite},
-		Security: requires(scopeReadWeather),
-		Metadata: map[string]any{metaSessionUncounted: true},
-		Responses: map[string]*huma.Response{"200": {
-			Description: "The picture, as a PNG",
-			Content:     map[string]*huma.MediaType{"image/png": {Schema: &huma.Schema{Type: "string", Format: "binary"}}},
-		}},
+		Tags:      []string{tagSite},
+		Security:  requires(scopeReadWeather),
+		Metadata:  map[string]any{metaSessionUncounted: true},
+		Responses: pngResponse("The picture, as a PNG"),
 	}, func(ctx context.Context, in *siteRadarFrameInput) (*pngOutput, error) {
 		site, err := d.siteLocation(ctx, in.LocationID)
 		if err != nil {
 			return nil, err
 		}
 		if d.Radar == nil {
-			return nil, off(ctx)
+			return nil, radarOff(ctx)
 		}
-		stem, isPNG := strings.CutSuffix(in.File, ".png")
-		at, perr := time.Parse(radarTime, stem)
-		if !isPNG || perr != nil {
-			return nil, radarFail(ctx, radar.ErrNoFrame)
+		at, err := radarFileTime(in.File)
+		if err != nil {
+			return nil, radarFail(ctx, err)
 		}
 		b, err := d.Radar.Picture(ctx, site.Lat, site.Lng, at)
 		if err != nil {
@@ -157,4 +149,6 @@ func registerSiteRadar(api huma.API, d Deps, who string) {
 		}
 		return &pngOutput{ContentType: "image/png", CacheControl: radarFrameCache, Body: b}, nil
 	})
+
+	registerSiteRadarMap(api, d, what, who)
 }

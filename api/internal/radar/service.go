@@ -83,17 +83,13 @@ func (s *Service) Picture(ctx context.Context, lat, lng float64, at time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	times, err := s.times(ctx, cell.Region)
-	if err != nil {
+	if err := s.listed(ctx, cell.Region, at); err != nil {
 		return nil, err
 	}
-	// NOAA answers a time it has no picture for with an empty one, which would
-	// read as "no rain". So only a time it lists is ever asked for, and not
-	// one about to drop off the end of its two hours.
-	if !slices.ContainsFunc(times, at.Equal) || at.Before(times[len(times)-1].Add(-oldestServed)) {
-		return nil, ErrNoFrame
-	}
-	raw, err := s.cell(ctx, cell, at)
+	raw, err := s.cell(ctx, "", cell, at, func(raw []byte) ([]byte, error) {
+		_, err := decodeCell(raw, cell) // never keep a broken one
+		return raw, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +103,21 @@ func (s *Service) Picture(ctx context.Context, lat, lng float64, at time.Time) (
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// listed refuses a time that may not be asked for. NOAA answers a time it has
+// no picture for with an empty one, which would read as "no rain". So only a
+// time it lists is ever asked for, and not one about to drop off the end of
+// its two hours.
+func (s *Service) listed(ctx context.Context, region string, at time.Time) error {
+	times, err := s.times(ctx, region)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(times, at.Equal) || at.Before(times[len(times)-1].Add(-oldestServed)) {
+		return ErrNoFrame
+	}
+	return nil
 }
 
 type timesEntry struct {
@@ -159,8 +170,11 @@ func cellKey(c Cell, at time.Time) string {
 	return fmt.Sprintf("radar:cell:%s:%d:%d:%d:%d:%d", c.Region, c.Box.South, c.Box.West, c.Box.North, c.Box.East, at.Unix())
 }
 
-func (s *Service) cell(ctx context.Context, cell Cell, at time.Time) ([]byte, error) {
-	key := cellKey(cell, at)
+// cell is a cell's picture as keep makes it of NOAA's, from the cache or from
+// NOAA. What keep refuses is a bad answer and is not kept. kind goes in front
+// of the cache's key where that is not NOAA's picture itself.
+func (s *Service) cell(ctx context.Context, kind string, cell Cell, at time.Time, keep func(raw []byte) ([]byte, error)) ([]byte, error) {
+	key := kind + cellKey(cell, at)
 	if v, err := s.cache.Get(ctx, key); err == nil && v != "" {
 		return []byte(v), nil
 	}
@@ -169,15 +183,16 @@ func (s *Service) cell(ctx context.Context, cell Cell, at time.Time) ([]byte, er
 		if err != nil {
 			return nil, err
 		}
-		if _, err := decodeCell(raw, cell); err != nil { // never keep a broken one
+		out, err := keep(raw)
+		if err != nil {
 			return nil, &UpstreamError{Reason: "bad response"}
 		}
 		ttl := settledTTL
 		if s.now().Sub(at) < settledAfter {
 			ttl = newestTTL
 		}
-		_ = s.cache.Set(ctx, key, string(raw), ttl)
-		return raw, nil
+		_ = s.cache.Set(ctx, key, string(out), ttl)
+		return out, nil
 	})
 	if err != nil {
 		return nil, err

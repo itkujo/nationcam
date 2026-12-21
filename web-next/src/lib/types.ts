@@ -267,6 +267,27 @@ export interface SiteRadar {
   source: string
 }
 
+/** The same hour of radar as echo strengths over a wide area, for a map one
+ *  can pan and zoom (DAN-646): `GET /locations/{id}/radar/map`. */
+export interface SiteRadarMap {
+  data: Array<RadarFrame>
+  grid: {
+    /** What every frame covers, edge to edge, in degrees. */
+    bounds: { south: number; west: number; north: number; east: number }
+    width_px: number
+    height_px: number
+    /** A pixel of value v, 1 to 255, is an echo of floor_dbz + v * step_dbz;
+     *  0 is no echo. */
+    floor_dbz: number
+    step_dbz: number
+  }
+  site: { lat: number; lng: number }
+  /** Our colours for these strengths, straight between the marks; nothing is
+   *  drawn below the first. */
+  scale: Array<{ dbz: number; color: string; opacity: number }>
+  source: string
+}
+
 /**
  * A weather sample the recorder stored (DAN-587): which source it came from
  * and what kind of value it is. `open-meteo` is a weather model's value for

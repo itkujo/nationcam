@@ -45,6 +45,16 @@ const (
 // apply, and an account token is counted as for any other operation.
 const metaSessionUncounted = "session_uncounted"
 
+// metaMapRate marks the operations of the base map. One look at a map is
+// dozens of small files and a quick pan a hundred more, so they have an
+// allowance of their own: a map never uses up what the caller's other
+// requests need, and they do not leave a map half drawn.
+const (
+	metaMapRate = "map_rate"
+	// DefaultMapRate is how many map files one caller may ask for a minute.
+	DefaultMapRate = 3000
+)
+
 // counted reports whether this call by this principal counts against its
 // limit. It reads the operation's metadata, never its path.
 func counted(op *huma.Operation, p *Principal) bool {
@@ -65,6 +75,18 @@ type RateLimits struct {
 
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+}
+
+// limitForCall is the allowance a call to op is counted against.
+func (r RateLimits) limitForCall(op *huma.Operation, p *Principal) (key string, limit int) {
+	key, limit = r.limitFor(p)
+	if op != nil && op.Metadata[metaMapRate] == true {
+		key, limit = key+":map", DefaultMapRate
+		if p.Kind == kindSite && p.Visitor == sharedVisitor {
+			limit *= sharedSiteFactor
+		}
+	}
+	return key, limit
 }
 
 func (r RateLimits) limitFor(p *Principal) (key string, limit int) {
@@ -103,7 +125,7 @@ func (r RateLimits) allow(ctx huma.Context, p *Principal) bool {
 	if r.Now != nil {
 		now = r.Now()
 	}
-	key, limit := r.limitFor(p)
+	key, limit := r.limitForCall(ctx.Operation(), p)
 	n, err := r.Hit(ctx.Context(), key, rateWindow, now)
 	if err != nil {
 		slog.Warn("v1 rate limit: counter unavailable, letting the request through", "error", err)
