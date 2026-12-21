@@ -146,6 +146,23 @@ services:
       - uploads:/app/data/uploads
       - snapshots:/app/data/snapshots
 
+  # ── Weather (public map files for the weather screens) ─────
+  # Domain set in Coolify general tab: https://weather.nationcam.com (port
+  # 8080). Browsers read it directly. On its first start it fetches the map's
+  # data, about 4.1 GB, onto the `basemap` volume by itself; until then the
+  # site page shows its plain radar picture (AGENTS.md, "Base map").
+  weather:
+    build:
+      context: ./weather
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      # Proxies of ours in front of it (nginx, then Coolify's), as for
+      # SITE_PROXY_HOPS: too low and everyone shares one allowance.
+      PROXY_HOPS: ${SITE_PROXY_HOPS:-2}
+    volumes:
+      - basemap:/data
+
   # ── Web (nginx + React SPA) — LEGACY, kept for rollback ───
   # Still built and running, but no longer holds the domain after the P1c
   # cutover. To roll back: move https://nationcam.com off `web_next` and back
@@ -215,3 +232,4 @@ volumes:
   redisdata:
   uploads:
   snapshots:
+  basemap:

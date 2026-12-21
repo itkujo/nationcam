@@ -502,6 +502,18 @@ describe('public reads', () => {
     }
   })
 
+  it('reads the radar map as the member', async () => {
+    const answer = { data: [{ time: T, url: '/api/v1/x.png' }] }
+    routes['GET /v1/locations/7/radar/map'] = () => answer
+    expect(await api.fetchSiteRadarMap(7, 'tok')).toEqual(answer)
+    expect(calls[0].headers.get('authorization')).toBe('Bearer tok')
+    routes['GET /v1/locations/7/radar/map'] = () =>
+      v1err(404, 'not_found', 'no')
+    await expect(api.fetchSiteRadarMap(7, 'tok')).rejects.toMatchObject({
+      status: 404,
+    })
+  })
+
   it('fall back to no panel and no alerts for a member', async () => {
     routes['GET /v1/locations/7/weather'] = () => v1err(404, 'not_found', 'x')
     routes['GET /v1/locations/7/conditions'] = () =>

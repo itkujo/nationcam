@@ -1274,6 +1274,8 @@ and tokens.
 | `list-location-alerts` | `GET /locations/{location_id}/alerts` | `read:weather` |
 | `list-location-radar-frames` | `GET /locations/{location_id}/radar/frames` | `read:weather` |
 | `get-location-radar-frame` | `GET /locations/{location_id}/radar/frames/{file}` | `read:weather` |
+| `get-location-radar-map` | `GET /locations/{location_id}/radar/map` | `read:weather` |
+| `get-location-radar-map-frame` | `GET /locations/{location_id}/radar/map/{file}` | `read:weather` |
 | `list-account-site-conditions` | `GET /accounts/{account_id}/site-conditions` | `read:weather` |
 | `list-location-observations` | `GET /locations/{location_id}/observations?from=&to=&source=&limit=&cursor=` | `read:weather` |
 | `list-location-alert-history` | `GET /locations/{location_id}/alerts/history?from=&to=&limit=&cursor=` | `read:weather` |
@@ -1376,6 +1378,32 @@ GET /locations/{location_id}/radar/frames/20270301T115400Z.png      image/png
 - **Credit.** Show `source` with the pictures. NWS data is in the public domain;
   do not present an altered picture as NOAA's.
 - **AI connector.** The list is a tool; the picture, being a file, is not.
+
+**For a map** (DAN-646), the same hour as echo strengths over a wide area:
+
+```text
+GET /locations/{location_id}/radar/map
+{ data: [{ time, url }],                       as above
+  grid: { bounds: { south, west, north, east }, width_px, height_px,
+          floor_dbz: -32, step_dbz: 0.5 },
+  site: { lat, lng },
+  scale: [{ dbz, color, opacity }],
+  source: "Radar: NOAA/National Weather Service" }
+
+GET /locations/{location_id}/radar/map/20270301T115400Z.png         image/png
+```
+
+- **A frame is a grid of numbers**, not a picture to look at: a grey PNG in
+  which 0 is no echo and any other value v is `floor_dbz + v * step_dbz`. It
+  covers `grid.bounds` edge to edge, north up, pixels even in latitude and
+  longitude (EPSG:4326). Do not let a colour profile touch it.
+- **The area** reaches at least 200 miles from the location to each side, except
+  where NOAA's mosaic ends, and is the same for every frame and for every
+  location in the same square degree. There is no other area to ask for.
+- **`scale`** is NationCam's palette for these strengths, straight between the
+  marks, nothing below the first. The numbers are NOAA's.
+- Who may read, the refusals, caching, `url` and credit are as above. These
+  frames do count against a session's allowance; an hour is about 31.
 
 ### History and weather days
 

@@ -34,7 +34,7 @@ Browser ──▶ overwatch.nationcam.com ──▶ the same web-next app on a s
                                         (see "Overwatch address")
 ```
 
-### Services (Docker Compose — 5 total)
+### Services (Docker Compose — 6 total)
 
 | Service    | Image / Build            | Purpose                          | Port  |
 | ---------- | ------------------------ | -------------------------------- | ----- |
@@ -42,6 +42,7 @@ Browser ──▶ overwatch.nationcam.com ──▶ the same web-next app on a s
 | `redis`    | redis:7-alpine           | Response cache (5-min TTL)        | 6379  |
 | `api`      | ./api (Go, built)        | Custom REST API                   | 8080  |
 | `web-next` | ./web-next (Node/Nitro)  | SSR frontend + /api/ proxy        | 3000  |
+| `weather`  | ./weather (Go, built)    | Base map, weather.nationcam.com   | 8080  |
 | `web`      | ./web (nginx + SPA)      | Legacy SPA — rollback target only | 80    |
 
 **Cutover / rollback.** The domain `https://nationcam.com` lives on `web-next`.
@@ -187,6 +188,7 @@ Coolify variable in the second column.
 - `web-next`: `https://nationcam.com` (port 3000), and `https://overwatch.nationcam.com`
   as a second domain on the same service (see "Overwatch address")
 - `web`: no domain — legacy SPA kept only as a rollback target
+- `weather`: `https://weather.nationcam.com` (port 8080), see "Base map"
 - `api`: `https://api.nationcam.com` (optional — the frontend reaches the API via the same-origin `/api/*` proxy)
 
 Logto is deployed as a separate Coolify service with its own domains:
@@ -469,6 +471,7 @@ new-nationcam/                        # Repo root
         lightning.go                  # GET /sublocations/{slug}/lightning
         alerts.go                     # GET /sublocations/{slug}/alerts
         sitefeed.go                   # sitePoint, strikes, and the by-id feed behind /v1 site conditions — DAN-588
+  weather/                            # The weather service (DAN-646): own module, serves the base map; see "Base map"
   web/                                # React SPA
     package.json
     Dockerfile                        # Multi-stage: npm build → nginx serve
@@ -2564,15 +2567,122 @@ ours.
   every 2 minutes while visible; pictures through `useArchiveImages`; the hour
   is fetched only on Play) and `SiteRadarPicture.tsx` (the drawing), with the
   rules in `lib/siteRadar.ts`. 404 or 403: no card. Anything else: "unavailable",
-  never an empty picture. No base map, no request to anyone but our API, and the
-  paths are not in `siteRoutes.ts`.
+  never an empty picture. No request to anyone but our API, and the paths are
+  not in `siteRoutes.ts`. Since DAN-646 this card is the **fallback** of the map
+  below.
 - **The colour scale** (`radar.Scale`) was read off the legend NOAA publishes for
   the layer.
-- **Not here**: keeping radar as evidence, pan and zoom, Overwatch or public
-  pages, forecast radar. No env var, no schema change. Deploy order: api, then
-  web-next (an older API answers 404 and the card is left out).
+- **Not here**: keeping radar as evidence, Overwatch or public pages, forecast
+  radar. Deploy order: api, then web-next (an older API answers 404 and the card
+  is left out).
 - **Tests**: `internal/radar/radar_test.go`, `apiv1/siteradar_test.go`,
   `web-next/src/lib/siteRadar.test.ts` and a case in `lib/api.test.ts`.
+
+#### The radar map
+
+DAN-646. What the site page shows when it can: our own base map (next section),
+radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop.
+
+- **One area, one request.** `radar.MapArea` is whole degrees around the site's
+  square degree, at least 200 miles past it, clipped to the mosaic: the same for
+  every site in the cell. A frame is one NOAA request (`Service.MapPicture`, the
+  same service, limits, cache and "only listed times" rule as above, keys
+  `dbz:radar:cell:…`). The map cannot be panned past it (`maxBounds`), so
+  moving about asks nothing more of NOAA, or of us but map tiles.
+- **A frame is numbers, not a picture**: a grey PNG, 100 pixels a degree, where 0
+  is no echo and v is `-32 + v * 0.5` dBZ. NOAA's layer has no numbers behind
+  it, so `strengths` (`mapview.go`) reads them back from the colours by the
+  layer's own published legend (`noaa_legend.png`). A picture in which more than
+  2% of the echoes are in colours the legend lacks is refused (503): NOAA would
+  have changed its colours.
+- **Smoothed first, coloured last** (`components/site/radarLayer.ts`, a WebGL
+  layer), so a colour on the map is always the legend's colour for a strength.
+  Smoothing may move a value by 5 dBZ at most. A frame is smoothed once, into a
+  finer texture kept for the one or two frames on show; between two frames their
+  strengths are mixed, then coloured. The palette (`radar.MapScale`) is ours; the numbers mean
+  what NOAA's mean, and `radarMap.test.ts` and `mapview_test.go` hold both ends.
+- **Operations** (`apiv1/siteradarmap.go`, `read:weather`, through
+  `siteLocation`): `get-location-radar-map`, `get-location-radar-map-frame`.
+- **Web.** `useSiteRadarMap` decides between map and picture card: no WebGL 2, no
+  map data (503), an older API (404), no radar at the start, a library that will
+  not load, a lost graphics context, or a map not drawn within 30 seconds all
+  give the picture card, which then follows its own rules. A refresh that fails
+  later takes the radar off the map and says it is unavailable.
+  `SiteRadarMapSection` imports `RadarMap` (MapLibre GL JS 6, BSD-3) only when the
+  card is near the screen: 269 KB of script, 145 KB of worker and 10 KB of CSS,
+  gzipped, on that page only. Keep the import awaited in a try: the bundler hides
+  a `.then(ok, failed)` from its own loading errors.
+- Wheel zoom takes Ctrl (two fingers on a phone), so the page scrolls past the
+  map. The newest frame loads first; the hour only on Play or when scrubbed.
+- **The hour is every picture NOAA has of it** (`MapFrames`), one about every two
+  minutes, so about 31: 2.4 MB with a lot of rain about, on phones too, but only
+  for someone who presses Play. The loop stops while the map is off screen.
+- NOAA is asked for `image/png`, not the smaller `image/png8`: that one merges
+  neighbouring colours, and some strengths then read half a dBZ off.
+- MapLibre's stylesheet sets `position: relative` on the element it is given:
+  size that element with `h-full`, not `absolute inset-0`.
+
+### Base map
+
+DAN-646. A dark, quiet map of the United States and its territories that we
+serve ourselves, for any page, from the **weather service** (`weather/`,
+https://weather.nationcam.com): a small Go program of its own, standard library
+only, no database, nothing secret. It is meant to hold other public weather data
+later. Nobody else is asked for anything, so nobody learns where a private site
+is. **Do not add a source, sprite, font or tile address of another host to the
+map.** `TestStyleAsksNobodyElse` and `resolveStyle` (`web-next/src/lib/baseMap.ts`)
+refuse one.
+
+- **Data**: Protomaps' daily basemap build (vector tiles, PMTiles), made from
+  OpenStreetMap. Read on the publishers' pages 2026-12-21: distributed as a
+  Produced Work under the ODbL, commercial use allowed, **"© OpenStreetMap" must
+  be shown on or beside every map**, linked to openstreetmap.org/copyright
+  (`MAP_CREDIT`); its builds may not be hotlinked, hence our own copy.
+  Letters: Noto Sans, SIL OFL 1.1, in the binary (`glyphs/`, with its licence;
+  from protomaps/basemaps-assets `028c18f`). No sprites. The style is ours.
+- **Size decides the depth.** Measured from the index of build 20261220 for our
+  region: zoom 10 0.4 GB, 11 0.8, 12 1.8, **13 4.1**, 14 8.6, 15 18.4. Zoom 13
+  has residential streets, and the library draws it larger from there; each
+  level more doubles the file for detail a radar does not need.
+- **It fetches its own map file** (`fetch.go`). With no `/data/basemap.pmtiles` on
+  the `basemap` volume it cuts our area (`basemap/region.geojson`) out of the
+  newest daily build in the background, with Protomaps' own `pmtiles` program
+  (copied into the image from their pinned image: simpler than the library, and
+  no dependency). About 4.1 GB. The file is written under another name, checked
+  and only then renamed, and is served at once, with no restart. A failed try is
+  one log line and is tried again after 15 minutes, then less often, up to 6
+  hours apart. Until there is a map the addresses answer 503 and the site page
+  shows the picture card.
+- **To bring the map up to date** (once or twice a year is plenty): delete the
+  file and restart the service. There is no map until the new one is in.
+
+  ```bash
+  docker exec <weather container> rm /data/basemap.pmtiles
+  docker restart <weather container>   # its log says "map: serving" when done
+  ```
+
+- **Addresses**, open to anyone, `GET` only: `/map/style`,
+  `/map/tiles/{build}/{z}/{x}/{y}`, `/map/glyphs/{font}/{range}`, and `/health`
+  (200 while it runs; `"map"` is `ready` or `fetching`). `{build}` is a hash of the
+  file's header, so a browser keeps a tile for 30 days and a new file has new
+  addresses. Browsers may read them from nationcam.com, www, overwatch and
+  localhost (`server.go`). 3000 requests a minute per address.
+- **`basemap/`**: `pmtiles.go` reads the archive (our own reader; it refuses a file
+  cut short), `basemap.go` the tiles, style and letters, `style.json` the drawing.
+  The numbers of a tile are only compared with the archive's index and never
+  become a path.
+- **Settings**, all with defaults: `PORT`, `HOST`, `PROXY_HOPS` (compose passes
+  `SITE_PROXY_HOPS`; it decides whose address the limit counts), `MAP_FILE`,
+  `MAP_REGION`, `MAP_MAX_ZOOM`.
+- **The website** knows the service's address in one place, `WEATHER_ORIGIN` in
+  `lib/baseMap.ts`. In development `VITE_WEATHER_ORIGIN=http://localhost:5647`
+  points it at a local one. The browser asks the service directly, without
+  credentials. No answer: the picture card.
+- **Left out**: the Aleutians west of 180°, where no radar reaches either.
+- **Tests**: `go test ./...` in `weather/`, and the CI job `weather`, which also
+  builds the image and, when `weather/` changed, has it fetch a small map for
+  real (`check_container.sh`). `web-next/src/lib/baseMap.test.ts`,
+  `radarMap.test.ts`, `radarFrames.test.ts`.
 
 ### Conditions on frames
 

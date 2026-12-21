@@ -22,6 +22,7 @@
     "@tanstack/react-start": "^1.168.32",
     "hls.js": "^1.6.15",
     "lucide-react": "^0.545.0",
+    "maplibre-gl": "^6.23.0",
     "nitro": "3.0.260610-beta",
     "oidc-client-ts": "^3.5.0",
     "react": "^19.2.0",

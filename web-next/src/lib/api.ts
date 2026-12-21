@@ -52,6 +52,7 @@ import type {
   ServedAd,
   SiteConditionsLine,
   SiteRadar,
+  SiteRadarMap,
   StaffBilling,
   State,
   StreamDetail,
@@ -524,6 +525,18 @@ export async function fetchSiteRadar(
   token?: string | null,
 ): Promise<SiteRadar> {
   return v1<SiteRadar>('GET', `/locations/${locationId}/radar/frames`, token)
+}
+
+/**
+ * The last hour's radar around one of the caller's locations, for a map
+ * (DAN-646). Throws like `fetchSiteRadar`; 404 also from an older API, and
+ * then the page shows that function's pictures.
+ */
+export async function fetchSiteRadarMap(
+  locationId: number,
+  token?: string | null,
+): Promise<SiteRadarMap> {
+  return v1<SiteRadarMap>('GET', `/locations/${locationId}/radar/map`, token)
 }
 
 /** NWS alerts in force at one of the caller's locations; `[]` on any failure. */
