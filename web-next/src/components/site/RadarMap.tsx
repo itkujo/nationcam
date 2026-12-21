@@ -393,10 +393,17 @@ export default function RadarMap({
     ]
     for (const l of layers) m.addLayer(l, overlayBefore(style))
     windLayers.current = layers
+    // The wind colors the whole map, and the quieter place names, made for the
+    // dark ground, are lost in it.
+    const names = style.layers.filter((l) => l.type === 'symbol')
+    for (const l of names) m.setPaintProperty(l.id, 'text-color', '#dfe4ea')
     return () => {
       windLayers.current = null
       // Not from a map that is gone already.
-      if (map.current === m) for (const l of layers) m.removeLayer(l.id)
+      if (map.current !== m) return
+      for (const l of layers) m.removeLayer(l.id)
+      for (const l of names)
+        m.setPaintProperty(l.id, 'text-color', l.paint?.['text-color'])
     }
   }, [windy, store])
   useEffect(() => {
