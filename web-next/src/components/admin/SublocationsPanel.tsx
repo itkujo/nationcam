@@ -46,6 +46,7 @@ import {
 import { errorText } from '@/lib/v1/http'
 import { needsRetentionConfirm } from '@/lib/plans'
 import { canRejectUnreviewed } from '@/lib/review'
+import { positionInput } from '@/lib/locationLookup'
 
 /* ════════════════════════════════════════════════
    Sublocations Panel — moved from routes/dashboard.tsx
@@ -53,11 +54,12 @@ import { canRejectUnreviewed } from '@/lib/review'
    ════════════════════════════════════════════════ */
 
 /** The host block as form strings; converted by `hostBody` on submit. */
-type HostForm = Record<keyof Host, string>
+type HostForm = Record<keyof Host | 'placeId', string>
 
 const emptyHost: HostForm = {
   lat: '',
   lng: '',
+  placeId: '',
   host_name: '',
   host_url: '',
   host_since: '',
@@ -72,6 +74,7 @@ function useHostForm(initial?: Host) {
       ? {
           lat: initial.lat?.toString() ?? '',
           lng: initial.lng?.toString() ?? '',
+          placeId: '',
           host_name: initial.host_name,
           host_url: initial.host_url,
           host_since: initial.host_since ?? '',
@@ -87,10 +90,10 @@ function useHostForm(initial?: Host) {
 
 // hostBody turns the form strings into the API shape: blank coordinates and
 // date become null, so the API's "both or neither" check sees real values.
-function hostBody(h: HostForm): Host {
+// `stored` is the row being edited: see positionInput.
+function hostBody(h: HostForm, stored?: Host) {
   return {
-    lat: h.lat.trim() === '' ? null : Number(h.lat),
-    lng: h.lng.trim() === '' ? null : Number(h.lng),
+    ...positionInput(h, stored),
     host_name: h.host_name,
     host_url: h.host_url,
     host_since: h.host_since || null,
@@ -452,8 +455,11 @@ export default function SublocationsPanel({
       resetHost()
       resetOverride()
       onSuccess()
-    } catch {
-      setMsg({ text: 'Failed to create sublocation.', ok: false })
+    } catch (err) {
+      setMsg({
+        text: errorText(err, 'Failed to create sublocation.'),
+        ok: false,
+      })
     } finally {
       setSubmitting(false)
     }
@@ -734,7 +740,7 @@ function EditSublocationModal({
           state_id: stateId,
           about,
           ...branding,
-          ...hostBody(host),
+          ...hostBody(host, sublocation),
           ...conditionsOverrideBody(override),
           project_end_date: projectEnd || null,
           confirm_shorter_retention: confirmShorter,

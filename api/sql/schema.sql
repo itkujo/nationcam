@@ -170,6 +170,18 @@ ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS address    TEXT NOT NULL DEFAU
 ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS noaa_station_id TEXT;
 ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS usgs_site_id    TEXT;
 
+-- Coordinates that came from Google (DAN-636). Google allows them to be kept
+-- 30 days and the place ID for good, so a location whose lat/lng Google gave
+-- also has the place ID they are read again from and when they were last
+-- fetched; internal/places' refresh job keeps them current. All four are NULL
+-- for coordinates typed by hand or taken from a device: no job touches those.
+-- google_tried_at and google_refresh_error ('failed' | 'gone') describe the
+-- last refresh when it did not work, NULL when it did.
+ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS google_place_id      TEXT;
+ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS google_fetched_at    TIMESTAMPTZ;
+ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS google_tried_at      TIMESTAMPTZ;
+ALTER TABLE sublocations ADD COLUMN IF NOT EXISTS google_refresh_error TEXT;
+
 -- Owner accounts and review (DAN-39). Any signed-in user can add their own
 -- sublocations and cameras; both enter review and stay invisible to public
 -- endpoints until an admin approves them.
@@ -537,9 +549,41 @@ CREATE OR REPLACE TRIGGER trg_sublocations_slug
   BEFORE INSERT OR UPDATE ON sublocations
   FOR EACH ROW EXECUTE FUNCTION set_slug_from_name();
 
+-- Coordinates that change without a new fetch time did not come from Google
+-- (DAN-636): the place ID no longer says where they are from, so it goes. The
+-- rule is here, not in the API, so that it holds for every writer: the
+-- unversioned routes, and an older image after a rollback.
+CREATE OR REPLACE FUNCTION drop_google_place()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF (NEW.lat IS DISTINCT FROM OLD.lat OR NEW.lng IS DISTINCT FROM OLD.lng)
+     AND NEW.google_fetched_at IS NOT DISTINCT FROM OLD.google_fetched_at THEN
+    NEW.google_place_id := NULL;
+    NEW.google_fetched_at := NULL;
+    NEW.google_tried_at := NULL;
+    NEW.google_refresh_error := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER trg_sublocations_google
+  BEFORE UPDATE ON sublocations
+  FOR EACH ROW EXECUTE FUNCTION drop_google_place();
+
+-- An update that changes nothing but the google_* columns (a refresh that
+-- found the same coordinates, or failed) does not move updated_at, which
+-- public responses carry. Any other update does, as always.
 CREATE OR REPLACE TRIGGER trg_sublocations_updated
   BEFORE UPDATE ON sublocations
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+  FOR EACH ROW
+  WHEN (
+    (to_jsonb(NEW) - '{google_place_id,google_fetched_at,google_tried_at,google_refresh_error}'::text[])
+      IS DISTINCT FROM (to_jsonb(OLD) - '{google_place_id,google_fetched_at,google_tried_at,google_refresh_error}'::text[])
+    OR (NEW.google_place_id, NEW.google_fetched_at, NEW.google_tried_at, NEW.google_refresh_error)
+      IS NOT DISTINCT FROM (OLD.google_place_id, OLD.google_fetched_at, OLD.google_tried_at, OLD.google_refresh_error)
+  )
+  EXECUTE FUNCTION set_updated_at();
 
 CREATE OR REPLACE TRIGGER trg_videos_slug
   BEFORE INSERT OR UPDATE ON videos

@@ -6,15 +6,17 @@ import {
   locate,
   locateErrorMessage,
   pickPatch,
+  positionInput,
   reversePatch,
   suggestionQuery,
 } from './locationLookup'
 import { ApiV1Error } from './v1/http'
 
-const blank = { address: '', lat: '', lng: '' }
+const blank = { address: '', lat: '', lng: '', placeId: '' }
 const marina = {
   address: '237 Sports Marina Rd, Venice, LA 70091, USA',
   coordinates: { lat: 29.2770001234, lng: -89.354 },
+  place_id: 'gp1',
 }
 
 describe('pickPatch', () => {
@@ -25,7 +27,15 @@ describe('pickPatch', () => {
       address: marina.address,
       lat: '29.277',
       lng: '-89.354',
+      placeId: 'gp1',
     })
+  })
+
+  it('names no place when the API named none', () => {
+    const { place_id: _, ...older } = marina
+    expect(
+      pickPatch({ ...blank, address: picked }, picked, older).placeId,
+    ).toBe('')
   })
 
   it('never touches coordinates that are set, even one of them', () => {
@@ -35,9 +45,9 @@ describe('pickPatch', () => {
       { lat: '', lng: '-90' },
       { lat: '0', lng: '0' },
     ]) {
-      expect(pickPatch({ address: picked, ...at }, picked, marina)).toEqual({
-        address: marina.address,
-      })
+      expect(
+        pickPatch({ ...blank, address: picked, ...at }, picked, marina),
+      ).toEqual({ address: marina.address })
     }
   })
 
@@ -63,16 +73,50 @@ describe('reversePatch', () => {
   const at = coordinateFields(found)
 
   it('fills a blank address', () => {
-    expect(reversePatch({ address: ' ', ...at }, found, 'A St')).toEqual({
+    expect(
+      reversePatch({ ...blank, address: ' ', ...at }, found, 'A St'),
+    ).toEqual({
       address: 'A St',
     })
   })
 
   it('leaves a written address, and moved coordinates alone', () => {
-    expect(reversePatch({ address: 'Mine', ...at }, found, 'A St')).toEqual({})
+    expect(
+      reversePatch({ ...blank, address: 'Mine', ...at }, found, 'A St'),
+    ).toEqual({})
     expect(
       reversePatch({ ...blank, lat: '1', lng: at.lng }, found, 'A St'),
     ).toEqual({})
+  })
+})
+
+describe('positionInput', () => {
+  const typed = { lat: ' 29.5', lng: '-89', placeId: '' }
+
+  it('sends the place the coordinates came from, never both', () => {
+    const picked = { lat: '29.277', lng: '-89.354', placeId: 'gp1' }
+    expect(positionInput(picked)).toEqual({ place_id: 'gp1' })
+    expect(positionInput(picked, { lat: 29.277, lng: -89.354 })).toEqual({
+      place_id: 'gp1',
+    })
+  })
+
+  it('sends typed coordinates, and null for blank ones', () => {
+    expect(positionInput(typed)).toEqual({ lat: 29.5, lng: -89 })
+    expect(positionInput(blank)).toEqual({ lat: null, lng: null })
+    expect(positionInput(blank, { lat: 1, lng: 2 })).toEqual({
+      lat: null,
+      lng: null,
+    })
+    expect(positionInput(typed, { lat: 29.5, lng: -89.1 })).toEqual({
+      lat: 29.5,
+      lng: -89,
+    })
+  })
+
+  it('leaves out what an edit did not change', () => {
+    expect(positionInput(typed, { lat: 29.5, lng: -89 })).toEqual({})
+    expect(positionInput(blank, { lat: null, lng: null })).toEqual({})
   })
 })
 

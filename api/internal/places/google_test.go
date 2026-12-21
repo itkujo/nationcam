@@ -63,13 +63,13 @@ func TestSuggest(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	g, req, _ := google(t, 200, `{"formattedAddress":"1 Pier Rd, Grand Isle, LA 70358, USA","location":{"latitude":29.26,"longitude":-89.95}}`)
+	g, req, _ := google(t, 200, `{"id":"ChIJnew","formattedAddress":"1 Pier Rd, Grand Isle, LA 70358, USA","location":{"latitude":29.26,"longitude":-89.95}}`)
 	p, err := g.Resolve(context.Background(), "ChIJ_a-b", "sess-1")
-	if err != nil || p != (Place{"1 Pier Rd, Grand Isle, LA 70358, USA", 29.26, -89.95}) {
+	if err != nil || p != (Place{"ChIJnew", "1 Pier Rd, Grand Isle, LA 70358, USA", 29.26, -89.95}) {
 		t.Fatalf("got %+v, %v", p, err)
 	}
 	if req.Method != "GET" || req.URL.Path != "/v1/places/ChIJ_a-b" || req.URL.RawQuery != "sessionToken=sess-1" ||
-		req.Header.Get("X-Goog-Api-Key") != testKey || req.Header.Get("X-Goog-FieldMask") != "formattedAddress,location" {
+		req.Header.Get("X-Goog-Api-Key") != testKey || req.Header.Get("X-Goog-FieldMask") != "id,formattedAddress,location" {
 		t.Errorf("request = %s %s %v", req.Method, req.URL, req.Header)
 	}
 	for name, tc := range map[string]struct {
@@ -86,6 +86,44 @@ func TestResolve(t *testing.T) {
 	} {
 		g, _, _ := google(t, tc.status, tc.answer)
 		if _, err := g.Resolve(context.Background(), "a", "s"); err == nil || errors.Is(err, ErrNotFound) != tc.notFound {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The payloads are written by hand from Google's documentation of Place
+// Details (New); a real call needs the key.
+func TestPosition(t *testing.T) {
+	g, req, _ := google(t, 200, `{"id":"ChIJ_a-b","location":{"latitude":29.26,"longitude":-89.95}}`)
+	p, err := g.Position(context.Background(), "ChIJ_a-b")
+	if err != nil || p != (Place{ID: "ChIJ_a-b", Lat: 29.26, Lng: -89.95}) {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	// The mask decides the price: the id and the location, nothing dearer.
+	if req.Method != "GET" || req.URL.Path != "/v1/places/ChIJ_a-b" || req.URL.RawQuery != "" ||
+		req.Header.Get("X-Goog-Api-Key") != testKey || req.Header.Get("X-Goog-FieldMask") != "id,location" {
+		t.Errorf("request = %s %s %v", req.Method, req.URL, req.Header)
+	}
+	g, _, _ = google(t, 200, `{"id":"ChIJnewer","location":{"latitude":1,"longitude":2}}`)
+	if p, err := g.Position(context.Background(), "ChIJolder"); err != nil || p.ID != "ChIJnewer" {
+		t.Errorf("a replaced id: %+v, %v", p, err)
+	}
+	// Only Google saying it does not know the id is "gone".
+	for name, tc := range map[string]struct {
+		status int
+		answer string
+		gone   bool
+	}{
+		"obsolete":       {404, `{"error":{"code":404,"message":"x","status":"NOT_FOUND"}}`, true},
+		"malformed":      {400, `{"error":{"code":400,"message":"Not a valid Place ID","status":"INVALID_ARGUMENT"}}`, true},
+		"some other 404": {404, `<html>not here</html>`, false},
+		"a bad key":      {400, `{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}`, false},
+		"over the cap":   {429, `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}`, false},
+		"no location":    {200, `{"id":"ChIJa"}`, false},
+		"broken":         {500, `oops`, false},
+	} {
+		g, _, _ := google(t, tc.status, tc.answer)
+		if _, err := g.Position(context.Background(), "a"); err == nil || errors.Is(err, ErrNotFound) != tc.gone {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -115,9 +153,9 @@ func TestAddressAt(t *testing.T) {
 
 func TestLocate(t *testing.T) {
 	at := `"formatted_address":"X","geometry":{"location":{"lat":29.26,"lng":-89.95}}`
-	g, req, _ := google(t, 200, `{"status":"OK","results":[{`+at+`,"types":["premise"]}]}`)
+	g, req, _ := google(t, 200, `{"status":"OK","results":[{"place_id":"ChIJgeo",`+at+`,"types":["premise"]}]}`)
 	p, err := g.Locate(context.Background(), "1 Pier Rd & Main")
-	if err != nil || p.Lat != 29.26 || p.Lng != -89.95 {
+	if err != nil || p.ID != "ChIJgeo" || p.Lat != 29.26 || p.Lng != -89.95 {
 		t.Fatalf("got %+v, %v", p, err)
 	}
 	if q := req.URL.Query(); q.Get("address") != "1 Pier Rd & Main" || q.Get("region") != "us" {
@@ -143,7 +181,8 @@ func TestGoogleErrorsSayNothingPrivate(t *testing.T) {
 		_, e2 := g.Resolve(ctx, "private-id", "private-session")
 		_, e3 := g.AddressAt(ctx, 12.345, 6)
 		_, e4 := g.Locate(ctx, "private street")
-		return map[string]error{"suggest": e1, "resolve": e2, "address-at": e3, "locate": e4}
+		_, e5 := g.Position(ctx, "private-id")
+		return map[string]error{"position": e5, "suggest": e1, "resolve": e2, "address-at": e3, "locate": e4}
 	}
 	check := func(what string, errs map[string]error) {
 		for op, err := range errs {

@@ -243,7 +243,8 @@ type createLocationInput struct {
 		StateID     int32        `json:"state_id" minimum:"1" doc:"The US state it is in; see the states list"`
 		Description string       `json:"description,omitempty" maxLength:"2000" doc:"Plain text"`
 		Address     string       `json:"address,omitempty" maxLength:"500"`
-		Coordinates *Coordinates `json:"coordinates,omitempty"`
+		Coordinates *Coordinates `json:"coordinates,omitempty" doc:"Coordinates you know yourself. For a place from resolve-address send place_id instead"`
+		PlaceID     string       `json:"place_id,omitempty" pattern:"^[A-Za-z0-9_-]{1,1000}$" patternDescription:"a place_id from resolve-address" doc:"Puts the location at this place: the place_id of a resolve-address answer. The API looks its coordinates up itself. Not together with coordinates"`
 		Host        *Host        `json:"host,omitempty"`
 		Visibility  string       `json:"visibility,omitempty" enum:"public,private" doc:"Who can see the location and its cameras. Left out: private on an account that pays for private cameras, public on any other. private is refused (403) on an account that does not pay for it. It cannot be changed afterwards except by NationCam staff"`
 	}
@@ -261,7 +262,8 @@ type updateLocationInput struct {
 		StateID     *int32                `json:"state_id,omitempty" minimum:"1"`
 		Description *string               `json:"description,omitempty" maxLength:"2000" doc:"An empty string clears it"`
 		Address     *string               `json:"address,omitempty" maxLength:"500" doc:"An empty string clears it"`
-		Coordinates optional[Coordinates] `json:"coordinates,omitempty" doc:"Replaces both numbers; null removes the location from the map"`
+		Coordinates optional[Coordinates] `json:"coordinates,omitempty" doc:"Replaces both numbers; null removes the location from the map. For a place from resolve-address send place_id instead"`
+		PlaceID     string                `json:"place_id,omitempty" pattern:"^[A-Za-z0-9_-]{1,1000}$" patternDescription:"a place_id from resolve-address" doc:"Puts the location at this place: the place_id of a resolve-address answer. The API looks its coordinates up itself. Not together with coordinates"`
 		Host        optional[Host]        `json:"host,omitempty" doc:"Replaces the whole host; null clears it"`
 	}
 }
@@ -417,7 +419,11 @@ func registerLocations(api huma.API, d Deps) {
 		if c := in.Body.Coordinates; c != nil {
 			arg.Lat, arg.Lng = pgFloat(&c.Lat), pgFloat(&c.Lng)
 		}
-		d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
+		src, err := d.lookUpCoordinates(ctx, in.Body.PlaceID, in.Body.Coordinates != nil, arg.Address, &arg.Lat, &arg.Lng)
+		if err != nil {
+			return nil, err
+		}
+		arg.GooglePlaceID, arg.GoogleFetchedAt = src.PlaceID, src.FetchedAt
 		id, err := store.CreateOwnerSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {
 			return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")
@@ -450,7 +456,7 @@ func registerLocations(api huma.API, d Deps) {
 			return nil, err
 		}
 		b := in.Body
-		if b.Name == nil && b.StateID == nil && b.Description == nil && b.Address == nil && !b.Coordinates.Sent && !b.Host.Sent {
+		if b.Name == nil && b.StateID == nil && b.Description == nil && b.Address == nil && !b.Coordinates.Sent && b.PlaceID == "" && !b.Host.Sent {
 			return nil, invalid(ctx, "body", "give at least one field to change")
 		}
 		arg := db.UpdateOwnerSublocationParams{
@@ -487,9 +493,15 @@ func registerLocations(api huma.API, d Deps) {
 				return nil, err
 			}
 		}
+		look := "" // the address to look up: a new one, with no coordinates stored
 		if b.Address != nil && !row.Lat.Valid && !row.Lng.Valid {
-			d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
+			look = arg.Address
 		}
+		src, err := d.lookUpCoordinates(ctx, b.PlaceID, b.Coordinates.Sent, look, &arg.Lat, &arg.Lng)
+		if err != nil {
+			return nil, err
+		}
+		arg.GooglePlaceID, arg.GoogleFetchedAt = src.PlaceID, src.FetchedAt
 		err = store.UpdateOwnerSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {
 			return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")

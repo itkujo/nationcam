@@ -235,7 +235,9 @@ func run() error {
 		analyticsSvc.Traffic = umamiClient
 	}
 
-	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addressLookup(cfg.GoogleMapsKey))
+	addresses := addressLookup(cfg.GoogleMapsKey)
+
+	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses)
 
 	// ── Snapshot archive job ───────────────────────────────────────
 	// One watermarked still per active camera every 15 minutes (every 1 or 5
@@ -316,6 +318,14 @@ func run() error {
 			Streams:  billingStreams(rc),
 			Notifier: billing.LogNotifier{Q: db.New(pool)},
 		}, 5*time.Minute)
+	}
+
+	// ── Coordinates that came from Google (DAN-636) ────────────────
+	// Once an hour: read again, by place ID, the few that are 25 days old.
+	// nil without GOOGLE_MAPS_KEY. It stops with ctx; a location is written
+	// in one statement, so nothing is left half done.
+	if refresher := coordinateRefresher(addresses, db.New(pool), redisCache.HitWindow, handler.FlushCatalog(redisCache)); refresher != nil {
+		go refresher.Run(ctx)
 	}
 
 	// It stops with ctx; a pass cut off mid-way writes nothing more, which

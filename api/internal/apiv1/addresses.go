@@ -31,9 +31,12 @@ const (
 	fillTimeout = 4 * time.Second
 )
 
-// addressRule is fillCoordinates in the words of the operations that follow it.
+// addressRule is lookUpCoordinates in the words of the operations that follow it.
 const addressRule = "An `address` given for a location that has no coordinates, with none given, is looked up and the coordinates filled in when it is found; " +
-	"coordinates given or already stored always stand, and a failed lookup never fails the save. "
+	"coordinates given or already stored always stand, and a failed lookup never fails the save. " +
+	"`place_id`, from resolve-address, sets the coordinates to that place's, which the API looks up itself: send it in place of `coordinates`, never with them (422). " +
+	"It needs the lookup to work: when it does not, nothing is saved (503, 502, 429, or 422 for an id the lookup service does not know). " +
+	"Coordinates the API looked up either way are kept current by it; ones you give are never changed. "
 
 type AddressSuggestion struct {
 	ID   string `json:"id" doc:"Give this to resolve-address"`
@@ -42,7 +45,8 @@ type AddressSuggestion struct {
 
 type AddressPlace struct {
 	Address     string      `json:"address" doc:"The full address"`
-	Coordinates Coordinates `json:"coordinates"`
+	Coordinates Coordinates `json:"coordinates" doc:"Where it is, to show. To save it on a location send place_id, not these: the lookup service does not allow its coordinates to be kept unless they are refreshed, which the API then does"`
+	PlaceID     string      `json:"place_id" doc:"Give this as place_id when creating or editing a location to put it here"`
 }
 
 type AddressAt struct {
@@ -113,7 +117,7 @@ func registerAddresses(api huma.API, d Deps) {
 		})
 
 	huma.Register(api, op("resolve-address", "/addresses/resolve", "Get the full address and position of a suggestion",
-		"Turns the id of a suggestion into its full address and coordinates, and ends that search's session. 404 for an id that is not a suggestion's."),
+		"Turns the id of a suggestion into its full address, coordinates and `place_id`, and ends that search's session. To put a location there, create or edit it with the `place_id`. 404 for an id that is not a suggestion's."),
 		func(ctx context.Context, in *resolveAddressInput) (*resolveAddressOutput, error) {
 			if err := d.lookupReady(ctx); err != nil {
 				return nil, err
@@ -122,7 +126,7 @@ func registerAddresses(api huma.API, d Deps) {
 			if err != nil {
 				return nil, lookupFailed(ctx, err, "no such suggestion")
 			}
-			return &resolveAddressOutput{Body: AddressPlace{Address: p.Address, Coordinates: Coordinates{Lat: p.Lat, Lng: p.Lng}}}, nil
+			return &resolveAddressOutput{Body: AddressPlace{Address: p.Address, Coordinates: Coordinates{Lat: p.Lat, Lng: p.Lng}, PlaceID: p.ID}}, nil
 		})
 
 	huma.Register(api, op("find-address-at", "/addresses/reverse", "Find the address at coordinates",
@@ -194,28 +198,83 @@ func lookupFailed(ctx context.Context, err error, notFound string) error {
 	return fail(ctx, http.StatusBadGateway, "the address lookup service did not answer; try again, or type the address and coordinates in")
 }
 
-// fillCoordinates is the one rule by which the API gives a location
-// coordinates by itself. Every write of a location, an account's and staff's,
-// calls it with what it is about to store, only when the request carried an
-// address and no coordinates:
+// fromGoogle marks coordinates about to be stored as Google's (DAN-636): the
+// place ID they are read again by, and when they were fetched. The zero value
+// is for coordinates that are not.
+//
+// It is only ever made here, from an answer the API itself just got. A place
+// ID a caller sends is a request to look that place up, never a statement
+// about coordinates they also send, so one can never be attached to
+// coordinates it does not belong to. The other half of the rule, that
+// coordinates changed any other way lose their place ID, is a database
+// trigger (trg_sublocations_google in schema.sql), so it holds for every
+// writer.
+type fromGoogle struct {
+	PlaceID   pgtype.Text
+	FetchedAt pgtype.Timestamptz
+}
+
+// lookUpCoordinates is the one way the API gives a location coordinates by
+// itself. Every write of a location, an account's and staff's, calls it last,
+// with what it is about to store:
+//
+//   - placeID, when the request has one: its position is stored in place of
+//     whatever was there. It is an explicit request, so when it cannot be
+//     done the write is refused. given says the request has coordinates too,
+//     which is refused as well: they could disagree.
+//   - otherwise address, when the request has one: see fillCoordinates.
+func (d Deps) lookUpCoordinates(ctx context.Context, placeID string, given bool, address string, lat, lng *pgtype.Float8) (fromGoogle, error) {
+	if placeID == "" {
+		return d.fillCoordinates(ctx, address, lat, lng), nil
+	}
+	if given {
+		return fromGoogle{}, invalid(ctx, "body.place_id", "give place_id or coordinates, not both")
+	}
+	if err := d.lookupReady(ctx); err != nil {
+		return fromGoogle{}, err
+	}
+	at := d.now()
+	ctx2, cancel := context.WithTimeout(ctx, fillTimeout)
+	defer cancel()
+	p, err := d.Places.Position(ctx2, placeID)
+	if errors.Is(err, places.ErrNotFound) {
+		return fromGoogle{}, invalid(ctx, "body.place_id", "is not a place the lookup service knows; get one from resolve-address")
+	}
+	if err != nil {
+		return fromGoogle{}, lookupFailed(ctx, err, "")
+	}
+	return took(p, at, lat, lng), nil
+}
+
+// took stores a place the service just gave.
+func took(p places.Place, at time.Time, lat, lng *pgtype.Float8) fromGoogle {
+	*lat, *lng = pgFloat(&p.Lat), pgFloat(&p.Lng)
+	return fromGoogle{PlaceID: pgText(p.ID), FetchedAt: pgtype.Timestamptz{Time: at, Valid: true}}
+}
+
+// fillCoordinates looks up the coordinates of an address given without any:
 //
 //   - coordinates that are there, given now or stored before, always stand;
 //   - an address alone is looked up, and its position stored if it is found;
 //   - whatever goes wrong with the lookup (not set up, over the allowance,
 //     slow, failing, no such address), the location is saved without
-//     coordinates. A lookup never fails a save.
-func (d Deps) fillCoordinates(ctx context.Context, address string, lat, lng *pgtype.Float8) {
+//     coordinates. This lookup never fails a save.
+func (d Deps) fillCoordinates(ctx context.Context, address string, lat, lng *pgtype.Float8) fromGoogle {
 	if d.Places == nil || address == "" || lat.Valid || lng.Valid || d.lookupsSpent(ctx) != "" {
-		return
+		return fromGoogle{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, fillTimeout)
 	defer cancel()
+	at := d.now()
 	p, err := d.Places.Locate(ctx, address)
+	if err == nil && p.ID == "" {
+		err = errors.New("the answer has no place id, so its coordinates could not be kept current")
+	}
 	if err != nil {
 		if !errors.Is(err, places.ErrNotFound) {
 			slog.Warn("address lookup failed: the location is saved without coordinates", "request_id", mw.RequestIDFrom(ctx), "error", err)
 		}
-		return
+		return fromGoogle{}
 	}
-	*lat, *lng = pgFloat(&p.Lat), pgFloat(&p.Lng)
+	return took(p, at, lat, lng)
 }

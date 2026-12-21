@@ -9,13 +9,26 @@
    ════════════════════════════════════════════════ */
 import { ApiV1Error } from './v1/http'
 
-/** The three fields as the forms hold them: strings, blank = not set. */
-export type PlaceFields = { address: string; lat: string; lng: string }
+/** The fields as the forms hold them: strings, blank = not set. */
+export type PlaceFields = {
+  address: string
+  lat: string
+  lng: string
+  /** The place the coordinates were filled in from. The API is sent this
+   *  instead of the coordinates and looks them up itself, so that it can
+   *  keep them current (DAN-636). Blank for coordinates typed by hand or
+   *  read from the device. */
+  placeId: string
+}
 
 export type Coordinates = { lat: number; lng: number }
 
 /** A picked suggestion, resolved. */
-export type PlaceDetails = { address: string; coordinates: Coordinates }
+export type PlaceDetails = {
+  address: string
+  coordinates: Coordinates
+  place_id?: string
+}
 
 /** Shorter input than this is not worth a request. */
 export const MIN_QUERY = 3
@@ -57,8 +70,41 @@ export function pickPatch(
   const patch: Partial<PlaceFields> = { address: place.address || picked }
   if (now.lat.trim() === '' && now.lng.trim() === '') {
     Object.assign(patch, coordinateFields(place.coordinates))
+    patch.placeId = place.place_id ?? ''
   }
   return patch
+}
+
+/** What a form sends for where the location is. */
+export type PositionInput = {
+  place_id?: string
+  lat?: number | null
+  lng?: number | null
+}
+
+/**
+ * The position a form sends: the place its coordinates came from, or the
+ * coordinates typed. In an edit, coordinates that still read as they are
+ * `stored` are left out: writing them back would tell the API they were set
+ * by hand, and undo a refresh made since the form was opened.
+ */
+export function positionInput(
+  form: Omit<PlaceFields, 'address'>,
+  stored?: { lat?: number | null; lng?: number | null },
+): PositionInput {
+  if (form.placeId) return { place_id: form.placeId }
+  const [lat, lng] = [form.lat.trim(), form.lng.trim()]
+  if (
+    stored &&
+    lat === (stored.lat?.toString() ?? '') &&
+    lng === (stored.lng?.toString() ?? '')
+  ) {
+    return {}
+  }
+  return {
+    lat: lat === '' ? null : Number(lat),
+    lng: lng === '' ? null : Number(lng),
+  }
 }
 
 /** What the address found for the device's position changes: a blank address

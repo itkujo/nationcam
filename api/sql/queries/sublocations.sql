@@ -72,8 +72,9 @@ GROUP BY sub.sublocation_id, s.name, s.tourism_name, s.tourism_url;
 -- name: CreateSublocation :one
 INSERT INTO sublocations (name, description, state_id, hero_url, hero_kind, logo_url, sponsor_url, sponsor_link, about,
                           lat, lng, host_name, host_url, host_since, address, title_url, tourism_name, tourism_url,
-                          noaa_station_id, usgs_site_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                          noaa_station_id, usgs_site_id, google_place_id, google_fetched_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        sqlc.narg(google_place_id), sqlc.narg(google_fetched_at))
 RETURNING sublocation_id, name, description, state_id, slug,
           hero_url, hero_kind, logo_url, sponsor_url, sponsor_link, title_url, tourism_name, tourism_url, about,
           lat, lng, host_name, host_url, host_since, address,
@@ -86,7 +87,14 @@ UPDATE sublocations SET name = $2, description = $3, state_id = $4,
        about = $10,
        lat = $11, lng = $12, host_name = $13, host_url = $14, host_since = $15, address = $16,
        title_url = $17, tourism_name = $18, tourism_url = $19,
-       noaa_station_id = $20, usgs_site_id = $21
+       noaa_station_id = $20, usgs_site_id = $21,
+       -- Coordinates from Google come with their place ID and fetch time
+       -- (DAN-636). Left out, both stay, and the trg_sublocations_google
+       -- trigger drops them if the coordinates changed.
+       google_place_id = COALESCE(sqlc.narg(google_place_id), google_place_id),
+       google_fetched_at = COALESCE(sqlc.narg(google_fetched_at), google_fetched_at),
+       google_tried_at = CASE WHEN sqlc.narg(google_fetched_at)::timestamptz IS NULL THEN google_tried_at END,
+       google_refresh_error = CASE WHEN sqlc.narg(google_fetched_at)::timestamptz IS NULL THEN google_refresh_error END
 WHERE sublocation_id = $1;
 
 -- name: DeleteSublocation :exec

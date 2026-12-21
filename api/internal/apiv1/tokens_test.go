@@ -33,9 +33,10 @@ type fakeStore struct {
 
 	locations map[int32]db.GetSublocationForOwnerRow
 	fs        *fakeStreams
-	changes   int      // CatalogChanged calls
-	failNext  error    // returned by the next camera insert
-	createdBy []string // "owner|created_by" of each camera insert
+	changes   int                                     // CatalogChanged calls
+	google    map[int32]db.ListGoogleCoordinatesV1Row // locations with coordinates from Google
+	failNext  error                                   // returned by the next camera insert
+	createdBy []string                                // "owner|created_by" of each camera insert
 
 	locs     []db.ListLocationsV1Row
 	locOwner map[int32]string // who each location insert was recorded against

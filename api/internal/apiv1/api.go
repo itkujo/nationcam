@@ -268,6 +268,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerBilling(api, d)
 	registerPayments(api, d)
 	registerStaffCatalog(api, d)
+	registerGoogleCoordinates(api, d)
 	registerStaffUsers(api, d)
 	registerStaffAnalytics(api, d)
 	registerCatalogue(api, d)

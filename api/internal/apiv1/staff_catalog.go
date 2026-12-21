@@ -124,7 +124,8 @@ type createStaffLocationInput struct {
 		Description   string       `json:"description,omitempty" maxLength:"2000"`
 		About         string       `json:"about,omitempty" maxLength:"20000"`
 		Address       string       `json:"address,omitempty" maxLength:"500"`
-		Coordinates   *Coordinates `json:"coordinates,omitempty"`
+		Coordinates   *Coordinates `json:"coordinates,omitempty" doc:"Coordinates you know yourself. For a place from resolve-address send place_id instead"`
+		PlaceID       string       `json:"place_id,omitempty" pattern:"^[A-Za-z0-9_-]{1,1000}$" patternDescription:"a place_id from resolve-address" doc:"Puts the location at this place: the place_id of a resolve-address answer. The API looks its coordinates up itself. Not together with coordinates"`
 		Host          *Host        `json:"host,omitempty"`
 		Branding      *Branding    `json:"branding,omitempty"`
 		NOAAStationID string       `json:"noaa_station_id,omitempty" maxLength:"60" doc:"The tide station to use. Left out: the nearest. none: no tides"`
@@ -145,7 +146,8 @@ type updateStaffLocationInput struct {
 		Description   *string               `json:"description,omitempty" maxLength:"2000"`
 		About         *string               `json:"about,omitempty" maxLength:"20000"`
 		Address       *string               `json:"address,omitempty" maxLength:"500"`
-		Coordinates   optional[Coordinates] `json:"coordinates,omitempty" doc:"Replaces both numbers; null removes the location from the map"`
+		Coordinates   optional[Coordinates] `json:"coordinates,omitempty" doc:"Replaces both numbers; null removes the location from the map. For a place from resolve-address send place_id instead"`
+		PlaceID       string                `json:"place_id,omitempty" pattern:"^[A-Za-z0-9_-]{1,1000}$" patternDescription:"a place_id from resolve-address" doc:"Puts the location at this place: the place_id of a resolve-address answer. The API looks its coordinates up itself. Not together with coordinates"`
 		Host          optional[Host]        `json:"host,omitempty" doc:"Replaces the whole host; null clears it"`
 		Branding      optional[Branding]    `json:"branding,omitempty" doc:"Replaces all the branding; null clears it"`
 		NOAAStationID *string               `json:"noaa_station_id,omitempty" maxLength:"60" doc:"An empty string goes back to the nearest station"`
@@ -441,7 +443,11 @@ func registerStaffCatalog(api huma.API, d Deps) {
 		if c := b.Coordinates; c != nil {
 			arg.Lat, arg.Lng = pgFloat(&c.Lat), pgFloat(&c.Lng)
 		}
-		d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
+		src, err := d.lookUpCoordinates(ctx, in.Body.PlaceID, in.Body.Coordinates != nil, arg.Address, &arg.Lat, &arg.Lng)
+		if err != nil {
+			return nil, err
+		}
+		arg.GooglePlaceID, arg.GoogleFetchedAt = src.PlaceID, src.FetchedAt
 		created, err := store.CreateSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {
 			return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")
@@ -469,7 +475,7 @@ func registerStaffCatalog(api huma.API, d Deps) {
 			}
 			b := in.Body
 			if b.Name == nil && b.StateID == nil && b.Description == nil && b.About == nil && b.Address == nil &&
-				!b.Coordinates.Sent && !b.Host.Sent && !b.Branding.Sent && b.NOAAStationID == nil && b.USGSSiteID == nil && !b.ProjectEndDate.Sent {
+				!b.Coordinates.Sent && b.PlaceID == "" && !b.Host.Sent && !b.Branding.Sent && b.NOAAStationID == nil && b.USGSSiteID == nil && !b.ProjectEndDate.Sent {
 				return nil, invalid(ctx, "body", "give at least one field to change")
 			}
 			projectEnd, err := parseDate(ctx, "body.project_end_date", b.ProjectEndDate)
@@ -552,9 +558,15 @@ func registerStaffCatalog(api huma.API, d Deps) {
 			if b.USGSSiteID != nil {
 				arg.UsgsSiteID = pgText(strings.TrimSpace(*b.USGSSiteID))
 			}
+			look := "" // the address to look up: a new one, with no coordinates stored
 			if b.Address != nil && !row.Lat.Valid && !row.Lng.Valid {
-				d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
+				look = arg.Address
 			}
+			src, err := d.lookUpCoordinates(ctx, b.PlaceID, b.Coordinates.Sent, look, &arg.Lat, &arg.Lng)
+			if err != nil {
+				return nil, err
+			}
+			arg.GooglePlaceID, arg.GoogleFetchedAt = src.PlaceID, src.FetchedAt
 			err = store.UpdateSublocation(ctx, arg)
 			if isForeignKeyViolation(err) {
 				return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")

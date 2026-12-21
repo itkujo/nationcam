@@ -62,28 +62,31 @@ func (q *Queries) CountVideosInSublocation(ctx context.Context, sublocationID *i
 }
 
 const createOwnerSublocation = `-- name: CreateOwnerSublocation :one
-INSERT INTO sublocations (name, description, state_id, address, lat, lng, host_name, host_url, host_since, owner_id, account_id, status, visibility, auto_approved, review_reason)
+INSERT INTO sublocations (name, description, state_id, address, lat, lng, host_name, host_url, host_since, owner_id, account_id, status, visibility, auto_approved, review_reason,
+                          google_place_id, google_fetched_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-        $15)
+        $15, $16, $17)
 RETURNING sublocation_id
 `
 
 type CreateOwnerSublocationParams struct {
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	StateID      int32         `json:"state_id"`
-	Address      string        `json:"address"`
-	Lat          pgtype.Float8 `json:"lat"`
-	Lng          pgtype.Float8 `json:"lng"`
-	HostName     string        `json:"host_name"`
-	HostUrl      string        `json:"host_url"`
-	HostSince    pgtype.Date   `json:"host_since"`
-	OwnerID      string        `json:"owner_id"`
-	AccountID    *int32        `json:"account_id"`
-	Status       string        `json:"status"`
-	Visibility   string        `json:"visibility"`
-	AutoApproved bool          `json:"auto_approved"`
-	ReviewReason string        `json:"review_reason"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	StateID         int32              `json:"state_id"`
+	Address         string             `json:"address"`
+	Lat             pgtype.Float8      `json:"lat"`
+	Lng             pgtype.Float8      `json:"lng"`
+	HostName        string             `json:"host_name"`
+	HostUrl         string             `json:"host_url"`
+	HostSince       pgtype.Date        `json:"host_since"`
+	OwnerID         string             `json:"owner_id"`
+	AccountID       *int32             `json:"account_id"`
+	Status          string             `json:"status"`
+	Visibility      string             `json:"visibility"`
+	AutoApproved    bool               `json:"auto_approved"`
+	ReviewReason    string             `json:"review_reason"`
+	GooglePlaceID   pgtype.Text        `json:"google_place_id"`
+	GoogleFetchedAt pgtype.Timestamptz `json:"google_fetched_at"`
 }
 
 // status, visibility and auto_approved are what plans.Creation decided
@@ -106,6 +109,8 @@ func (q *Queries) CreateOwnerSublocation(ctx context.Context, arg CreateOwnerSub
 		arg.Visibility,
 		arg.AutoApproved,
 		arg.ReviewReason,
+		arg.GooglePlaceID,
+		arg.GoogleFetchedAt,
 	)
 	var sublocation_id int32
 	err := row.Scan(&sublocation_id)
@@ -540,21 +545,30 @@ func (q *Queries) SetVideoStatus(ctx context.Context, arg SetVideoStatusParams) 
 
 const updateOwnerSublocation = `-- name: UpdateOwnerSublocation :exec
 UPDATE sublocations SET name = $2, description = $3, state_id = $4,
-       address = $5, lat = $6, lng = $7, host_name = $8, host_url = $9, host_since = $10
+       address = $5, lat = $6, lng = $7, host_name = $8, host_url = $9, host_since = $10,
+       -- Coordinates from Google come with their place ID and fetch time
+       -- (DAN-636). Left out, both stay, and the trg_sublocations_google
+       -- trigger drops them if the coordinates changed.
+       google_place_id = COALESCE($11, google_place_id),
+       google_fetched_at = COALESCE($12, google_fetched_at),
+       google_tried_at = CASE WHEN $12::timestamptz IS NULL THEN google_tried_at END,
+       google_refresh_error = CASE WHEN $12::timestamptz IS NULL THEN google_refresh_error END
 WHERE sublocation_id = $1
 `
 
 type UpdateOwnerSublocationParams struct {
-	SublocationID int32         `json:"sublocation_id"`
-	Name          string        `json:"name"`
-	Description   string        `json:"description"`
-	StateID       int32         `json:"state_id"`
-	Address       string        `json:"address"`
-	Lat           pgtype.Float8 `json:"lat"`
-	Lng           pgtype.Float8 `json:"lng"`
-	HostName      string        `json:"host_name"`
-	HostUrl       string        `json:"host_url"`
-	HostSince     pgtype.Date   `json:"host_since"`
+	SublocationID   int32              `json:"sublocation_id"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	StateID         int32              `json:"state_id"`
+	Address         string             `json:"address"`
+	Lat             pgtype.Float8      `json:"lat"`
+	Lng             pgtype.Float8      `json:"lng"`
+	HostName        string             `json:"host_name"`
+	HostUrl         string             `json:"host_url"`
+	HostSince       pgtype.Date        `json:"host_since"`
+	GooglePlaceID   pgtype.Text        `json:"google_place_id"`
+	GoogleFetchedAt pgtype.Timestamptz `json:"google_fetched_at"`
 }
 
 // UpdateOwnerSublocation leaves status alone: an owner edit never re-enters
@@ -571,6 +585,8 @@ func (q *Queries) UpdateOwnerSublocation(ctx context.Context, arg UpdateOwnerSub
 		arg.HostName,
 		arg.HostUrl,
 		arg.HostSince,
+		arg.GooglePlaceID,
+		arg.GoogleFetchedAt,
 	)
 	return err
 }

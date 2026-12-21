@@ -549,6 +549,25 @@ describe('states and locations', () => {
     })
   })
 
+  it('sends where a location is as a place or as coordinates, never both', () => {
+    const input = { name: 'Yard', state_id: 3 }
+    for (const body of [ownerLocationBody, staffLocationBody]) {
+      for (const edit of [true, false]) {
+        const place = body({ ...input, place_id: 'gp1' }, edit)
+        expect(place).toMatchObject({ place_id: 'gp1' })
+        expect(place).not.toHaveProperty('coordinates')
+        const typed = body({ ...input, lat: 1, lng: 2 }, edit)
+        expect(typed).toMatchObject({ coordinates: { lat: 1, lng: 2 } })
+        expect(typed).not.toHaveProperty('place_id')
+        // Neither given: an edit leaves the stored coordinates alone.
+        expect(body(input, edit)).not.toHaveProperty('coordinates')
+      }
+      expect(body({ ...input, lat: null, lng: null }, true)).toMatchObject({
+        coordinates: null,
+      })
+    }
+  })
+
   it('sends every field in an edit and leaves empties out of a create', () => {
     const input = { name: 'Yard', state_id: 3, lat: null, lng: null }
     expect(ownerLocationBody(input, true)).toEqual({

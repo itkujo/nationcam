@@ -182,6 +182,18 @@ Changing cameras needs `write:cameras`:
   without coordinates. The answer shows what was stored. In an edit,
   `coordinates: null` clears stored coordinates; with none stored it is the
   same as leaving them out. Staff create and edit follow the same rule.
+- **Coordinates from a place.** `place_id`, from `resolve-address`, puts the
+  location where that place is, over any stored coordinates. Send it in place
+  of `coordinates`; both is a 422. The API looks the position up itself, so
+  nothing is saved when it cannot: 503 with no lookup service, 502 when it
+  gives no answer, 429 past the lookup allowance, 422 for an id it does not
+  know.
+- **Whose coordinates they are.** Coordinates the API looked up, from a place
+  or an address, are Google's, which allows them to be kept 30 days: the API
+  reads them again before that, so they may move slightly by themselves (with
+  no `location.updated` webhook). Coordinates you send are yours and are never
+  changed. Sending different coordinates later, or `null`, makes them yours
+  from then on.
 - A location with cameras cannot be deleted (409).
 - Review, visibility, branding, the weather-station ids and moving a location
   to another account are staff operations (below).
@@ -202,7 +214,8 @@ Changing cameras needs `write:cameras`:
   are is never in a URL.
 - `suggest-addresses` takes `{text, session_token}` and answers
   `{data: [{id, text}]}`, at most five, best first. `resolve-address` takes
-  `{id, session_token}` and answers `{address, coordinates}`.
+  `{id, session_token}` and answers `{address, coordinates, place_id}`. To save
+  the place on a location send its `place_id`, not its coordinates.
   `find-address-at` takes `{coordinates}` and answers `{address}`.
 - `session_token` is an id the caller makes for one search (a UUID v4): the
   same for every suggestion call while someone types and for the resolve that
@@ -345,6 +358,7 @@ token, answers 403.
 | What photographing the cameras costs, the public area's size, storage nothing points at | `GET /staff/archive/stats` |
 | How much disk an account's photos take | `GET /staff/accounts/{account_id}/storage` |
 | Whether the weather is being recorded, per source, and where it is failing | `GET /staff/weather/recorder` |
+| Which locations' Google coordinates could not be refreshed: more than 30 days old, or a place Google no longer knows (`all=true`: every one Google gave) | `GET /staff/google-coordinates` |
 | Move a camera, or a location with its cameras, to an account | `PUT /cameras/{camera_id}/account`, `PUT /locations/{location_id}/account` |
 | Every account | `GET /staff/accounts` |
 | Create, delete an account | `POST /staff/accounts`, `DELETE /staff/accounts/{account_id}` |
