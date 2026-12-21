@@ -2,7 +2,8 @@
 
 Appends every request it gets to LAB/auth.jsonl. Rules:
   publish   the camera's own key, as password or token
-  read      any protocol: token "viewer", good for VIEWER_SECS seconds
+  read      any protocol: token "viewer", good for VIEWER_SECS seconds, or the
+            agent's own password over RTSP (AGENT_READ_PASSWORD)
   playback  the same token
   api       user nationcam, password apisecret
 Everything also needs the shared secret MediaMTX was given in the callback
@@ -18,7 +19,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = pathlib.Path(os.environ["LAB"]) / "auth.jsonl"
-KEYS = {"cam-1": "key-one", "cam-2": "key-two", "live/cam-3": "key-three"}
+KEYS = {"cam-1": "key-one", "cam-2": "key-two", "live/cam-3": "key-three", "live/cam-4": "key-four"}
 VIEWER_SECS = int(os.environ.get("VIEWER_SECS", "3600"))
 SECRET = "Basic " + base64.b64encode(b"mediamtx:sharedsecret").decode()
 
@@ -27,6 +28,8 @@ def decide(q):
     cred = q["token"] or q["password"]
     if q["action"] == "publish":
         return 200 if KEYS.get(q["path"]) == cred else 401
+    if (q["action"], q["protocol"], q["user"]) == ("read", "rtsp", "agent"):
+        return 200 if cred == os.environ.get("AGENT_READ_PASSWORD") else 401
     if q["action"] in ("read", "playback"):
         return 200 if cred == "viewer" else 401
     if q["action"] == "api":

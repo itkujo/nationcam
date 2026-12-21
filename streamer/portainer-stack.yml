@@ -1,27 +1,35 @@
-# DRAFT, not deployed (DAN-638). The Portainer stack of the streaming host:
-# stock MediaMTX and our own small "agent" beside it. The design is in
-# docs/streaming-mediamtx.md, "Deployment".
+# The Portainer stack of the streaming host: stock MediaMTX and our own small
+# agent beside it (streamer/agent). How to put it up, step by step, is in
+# streamer/README.md; why it is like this, in docs/streaming-mediamtx.md,
+# "Deployment". Not running anywhere yet (DAN-640).
 #
-# The agent's image does not exist yet (feature 1 of the build), so the stack
-# cannot start as it is. The MediaMTX part was run with the real binary by
-# streamer/trial/check_stack.py; no container was started.
+# CI starts this very file with throwaway values
+# (streamer/trial/check_containers.sh). streamer/trial/check_agent.py runs its
+# MediaMTX settings and the agent without containers.
 #
-# Variables, all required, set in Portainer and never written here:
-#   PRIVATE_ADDRESS     this host's address on the private network to the API's
-#                       host (WireGuard). The agent is published there only.
-#   API_ACCESS_URL      where MediaMTX asks whether a camera may publish, with the
-#                       shared secret as the password:
-#                       https://mediamtx:<secret>@nationcam.com/api/v1/stream-servers/1/access
-#   HLS_SECRET          what the agent shows MediaMTX to read HLS
+# Variables, set in Portainer and never written here. Required:
+#   PRIVATE_ADDRESS     this host's address in the WireGuard tunnel to the API's
+#                       host, such as 10.77.0.2. The agent is published there
+#                       and nowhere else.
+#   AGENT_IMAGE         the agent's image, as it was named when it was built
 #   AGENT_SECRET        what the API shows the agent
-#   AGENT_IMAGE         the agent's image, by digest
+#   HLS_SECRET          what the agent shows MediaMTX to read HLS. Known to these
+#                       two only, and not the same as AGENT_SECRET
+#   API_ACCESS_URL      where MediaMTX asks whether a camera may publish, with a
+#                       third secret as the password:
+#                       https://mediamtx:<secret>@nationcam.com/api/v1/stream-servers/1/access
+#                       Until the API has that operation (feature 3 of the build)
+#                       every pushing camera is refused; pulled ones work.
+# Optional:
+#   STILL_WORKERS       how many stills are decoded at once; 4 when not set
 # Make each secret with: openssl rand -hex 32   (hex, so it needs no escaping)
 
 services:
   mediamtx:
-    # Stock, one pinned release. This image is the bare program without a shell,
-    # so the control API's "run a command" settings have nothing to run.
-    image: bluenviron/mediamtx:1.22.1
+    # Stock, one pinned release: the one everything was measured on. This image
+    # is the bare program without a shell, so the control API's "run a command"
+    # settings have nothing to run.
+    image: bluenviron/mediamtx:1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a
     restart: unless-stopped
     environment:
       TZ: UTC
@@ -37,6 +45,11 @@ services:
     ports:
       - "1935:1935/tcp" # RTMP
       - "8890:8890/udp" # SRT
+    # Neither program writes a file or needs a right of root's.
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 4g
     logging: &logging
       driver: json-file
@@ -45,24 +58,29 @@ services:
   agent:
     image: ${AGENT_IMAGE:?set AGENT_IMAGE}
     restart: unless-stopped
+    depends_on: [mediamtx]
     environment:
       AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET}
       HLS_SECRET: ${HLS_SECRET:?set HLS_SECRET}
+      STILL_WORKERS: ${STILL_WORKERS:-4}
+      AGENT_LISTEN: ":8080"
       MEDIAMTX_API: http://mediamtx:9997
       MEDIAMTX_HLS: http://mediamtx:8888
+      MEDIAMTX_RTSP: mediamtx:8554
     networks: [streaming]
     ports:
       - "${PRIVATE_ADDRESS:?set PRIVATE_ADDRESS}:8080:8080"
-    volumes:
-      - agent-data:/data # photos waiting for the API, and the last known list of cameras
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 2g
     logging: *logging
 
+# No volume: nothing here has to survive a restart. MediaMTX's cameras are put
+# back by the API, and the agent keeps nothing until feature 5 gives it a store.
+
 networks:
   streaming:
-
-volumes:
-  agent-data:
 
 configs:
   mediamtx:
