@@ -162,6 +162,9 @@ services:
         VITE_ERRORS_URL: ${VITE_ERRORS_URL:-}
         VITE_ANALYTICS_URL: ${VITE_ANALYTICS_URL:-}
         VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
+        # Google Maps browser key (public, referrer-restricted) for address
+        # suggestions on the location forms; empty = a plain address field.
+        VITE_GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_KEY:-}
         # Sign-in provider, baked into the client bundle (see AGENTS.md
         # "Sign-in provider settings"). Leave AUTH_AUTHORITY empty to sign in
         # through Logto from the three LOGTO_* values below. The admin claim

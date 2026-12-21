@@ -219,6 +219,10 @@ AUTH_RESOURCE=       # sent as `resource` when set; default none
 AUTH_ACCOUNT_URL=    # provider profile page for the "Account Settings" link; default no link
                      # (the site also reads AUTH_ADMIN_CLAIM / AUTH_ADMIN_VALUE above to gate /admin)
 
+# Optional — Google address suggestions on the location forms (DAN-635); build-time, baked into
+# web-next's client bundle as VITE_GOOGLE_MAPS_KEY (rebuild to change); a public browser key
+GOOGLE_MAPS_KEY=     # unset: a plain address field, and no Google script is ever requested
+
 # Optional — enable RTSP-to-HLS stream management
 RESTREAMER_URL=https://streamer.nationcam.com
 RESTREAMER_USER=admin
@@ -855,6 +859,33 @@ v1's `camera`/`location` shapes become them.
   `/admin` for NationCam admins and the "How review works" note.
   `components/owner/ownerUi.tsx` holds the shared `StatusPill`/`RolePill`/
   `ReviewNote`.
+- **Where a location is** (DAN-635): `components/LocationFields.tsx` is the
+  address line, the "Find my location" button and the two coordinate fields
+  of every location form: owner add and edit (`MyLocationsPanel`, so
+  `/dashboard/start` too) and staff add and edit (`SublocationsPanel`). The
+  rules are pure in `lib/locationLookup.ts` (unit tested):
+  - **Coordinates win.** An address pick fills them only when both are blank
+    (`pickPatch`); it never replaces one. "Find my location"
+    (`navigator.geolocation`) is an explicit request, so it does replace
+    them; a refusal, timeout or unsupported browser says so and changes
+    nothing. A fix rougher than 200 m says how rough it is.
+  - Answers are applied against what the form says when they **arrive**, so
+    a late one never overwrites something typed since.
+  - **Google** (Places API (New) through the Maps JavaScript API, plus its
+    geocoder for the address at a found position) is used only with
+    `VITE_GOOGLE_MAPS_KEY` (Coolify `GOOGLE_MAPS_KEY`). `createAddressLookup`
+    returns null without it and nothing is requested; when Google cannot be
+    reached the field is a plain one. The script tag is added by an effect
+    when a form opens, never server-rendered and never on a public page (same
+    reason as `AdSenseLoader`). One session token covers the typing up to a
+    pick. Suggestions keep the "Google Maps" line under them: Google
+    requires it off a map.
+  - The key must allow the Maps JavaScript API, Places API (New) and
+    Geocoding API, and be restricted to `https://nationcam.com/*` and
+    `https://overwatch.nationcam.com/*`. What is typed or found goes from
+    the browser to Google only, never through `/_site`; the Go API gets the
+    saved form as before. The site's CSP is `frame-ancestors` only and needs
+    no entry for Google.
 - **Members and invites** (`MembersPanel.tsx`, admins of that account, or a
   NationCam admin): the list from `GET /accounts/{id}/members` shows each
   member by Logto `sub` only (names would need the Logto management
