@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/cache"
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -127,7 +128,7 @@ func (s pgHLSStore) LicensedHostURLs(ctx context.Context) ([]string, error) {
 // Restreamer-backed one, the stored src untouched for an external HLS/MP4
 // source. Used by every public video response.
 func hlsPublicSrc(videoID int32, src string) string {
-	if memfsHLS.MatchString(src) {
+	if proxied(src) {
 		return fmt.Sprintf("%s/%d/index.m3u8", hlsPathPrefix, videoID)
 	}
 	return src
@@ -419,12 +420,13 @@ func newHLSHandlers(store hlsStore, c *cache.Cache, client *http.Client) (manife
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "camera not found"})
 			return 0, nil, hlsAccess{}, false
 		}
-		if !memfsHLS.MatchString(src.Src) {
+		stream := camstream.StreamOf(camstream.Camera{Src: src.Src})
+		if !stream.Proxied() {
 			// External sources are played directly, never through here.
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "camera not found"})
 			return 0, nil, hlsAccess{}, false
 		}
-		u, err := url.Parse(src.Src)
+		u, err := url.Parse(stream.HLS)
 		if err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "camera not found"})
 			return 0, nil, hlsAccess{}, false

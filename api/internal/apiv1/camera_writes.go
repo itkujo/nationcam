@@ -334,11 +334,11 @@ func registerCameraWrites(api huma.API, d Deps) {
 					return nil, fail(ctx, http.StatusInternalServerError, "account plan lookup failed", err)
 				}
 			}
-			if row.StreamID.Valid {
+			if process := streamOf(row).Process; process != "" {
 				if d.Streams == nil {
 					return nil, noStreams(ctx)
 				}
-				if err := d.Streams.Command(ctx, row.StreamID.String, command); err != nil {
+				if err := d.Streams.Command(ctx, process, command); err != nil {
 					return nil, streamFailed(ctx, name, row.VideoID, err)
 				}
 			}
@@ -384,11 +384,11 @@ func registerCameraWrites(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if row.StreamID.Valid {
+		if process := streamOf(row).Process; process != "" {
 			if d.Streams == nil {
 				return nil, noStreams(ctx)
 			}
-			if err := d.Streams.Delete(ctx, row.StreamID.String); err != nil {
+			if err := d.Streams.Delete(ctx, process); err != nil {
 				return nil, streamFailed(ctx, "stop", row.VideoID, err)
 			}
 		}

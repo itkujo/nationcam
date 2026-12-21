@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/dewarp"
 	mw "github.com/brandon-relentnet/nationcam/api/internal/middleware"
@@ -96,15 +97,15 @@ func (d Deps) catalogChanged(ctx context.Context) {
 
 // stopStream stops a camera's stream on a best-effort basis: a review
 // decision lands even when the streaming server is down.
-func (d Deps) stopStream(ctx context.Context, cameraID int32, streamID pgtype.Text) {
-	if !streamID.Valid {
+func (d Deps) stopStream(ctx context.Context, cameraID int32, s camstream.Stream) {
+	if s.Process == "" {
 		return
 	}
 	if d.Streams == nil {
 		slog.Warn("v1 staff: cannot stop stream, no streaming server", "camera_id", cameraID)
 		return
 	}
-	if err := d.Streams.Command(ctx, streamID.String, "stop"); err != nil {
+	if err := d.Streams.Command(ctx, s.Process, "stop"); err != nil {
 		slog.Warn("v1 staff: stop stream failed", "request_id", mw.RequestIDFrom(ctx), "camera_id", cameraID, "error", err)
 	}
 }
@@ -460,7 +461,7 @@ func registerStaff(api huma.API, d Deps) {
 			if err != nil {
 				return nil, err
 			}
-			d.stopStream(ctx, row.VideoID, row.StreamID)
+			d.stopStream(ctx, row.VideoID, streamOf(row))
 			d.catalogChanged(ctx)
 			return d.cameraChanged(ctx, in.CameraID)
 		})
@@ -494,7 +495,7 @@ func registerStaff(api huma.API, d Deps) {
 			note := in.Body.note()
 			type stopped struct {
 				id     int32
-				stream pgtype.Text
+				stream camstream.Stream
 			}
 			var cascaded []stopped
 			err := d.Tx(ctx, func(q Store) error {
@@ -520,7 +521,7 @@ func registerStaff(api huma.API, d Deps) {
 						return fail(ctx, http.StatusInternalServerError, "camera status update failed", err)
 					}
 					for _, v := range rows {
-						cascaded = append(cascaded, stopped{v.VideoID, v.StreamID})
+						cascaded = append(cascaded, stopped{v.VideoID, camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String})})
 					}
 					return nil
 				}
@@ -531,7 +532,7 @@ func registerStaff(api huma.API, d Deps) {
 					return fail(ctx, http.StatusInternalServerError, "camera status update failed", err)
 				}
 				for _, v := range rows {
-					cascaded = append(cascaded, stopped{v.VideoID, v.StreamID})
+					cascaded = append(cascaded, stopped{v.VideoID, camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String})})
 					if err := blockCamera(ctx, q, v.AccountID, v.SourceKey, note); err != nil {
 						return err
 					}

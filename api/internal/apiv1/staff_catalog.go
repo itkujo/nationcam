@@ -371,10 +371,10 @@ func registerStaffCatalog(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if row.StreamID.Valid {
+		if process := streamOf(row).Process; process != "" {
 			if d.Streams == nil {
 				streamLeft(ctx, row, nil)
-			} else if err := d.Streams.Delete(ctx, row.StreamID.String); err != nil {
+			} else if err := d.Streams.Delete(ctx, process); err != nil {
 				streamLeft(ctx, row, err)
 			}
 		}

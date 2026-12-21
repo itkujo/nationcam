@@ -12,13 +12,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/archive"
 	"github.com/brandon-relentnet/nationcam/api/internal/cache"
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/dewarp"
 	"github.com/brandon-relentnet/nationcam/api/internal/webhooks"
@@ -28,10 +28,6 @@ import (
 // snapshotTTL matches Restreamer's snapshot interval, so a cached still is never
 // much more than a minute behind the camera.
 const snapshotTTL = 60 * time.Second
-
-// memfsHLS matches a Restreamer HLS source; its snapshot sits beside it as .jpg.
-// Same rule as streamPoster in web-next/src/lib/seo.ts.
-var memfsHLS = regexp.MustCompile(`^(https?://[^?]+/memfs/[^/?]+)\.m3u8`)
 
 // watermarkPNG is rendered from watermark.svg:
 //
@@ -117,7 +113,7 @@ func writeStill(w http.ResponseWriter, img string) {
 func CameraStream(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		camera, err := db.New(pool).GetVideoBySlug(r.Context(), cameraParams(r))
-		if err != nil || !memfsHLS.MatchString(camera.Src) {
+		if err != nil || !proxied(camera.Src) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no stream for this camera"})
 			return
 		}
@@ -141,18 +137,19 @@ func CameraStream(pool *pgxpool.Pool) http.HandlerFunc {
 // is the corrected picture and the watermark itself is never warped. nil (or
 // JSON null) is the unchanged pipeline.
 func SnapshotForSource(ctx context.Context, client *http.Client, src string, projection []byte) ([]byte, error) {
-	m := memfsHLS.FindStringSubmatch(src)
-	if m == nil {
-		return nil, archive.ErrSkip
-	}
-	return brandedSnapshot(ctx, client, m[1]+".jpg", projection)
+	return StillFor(ctx, client, src, "", projection)
 }
 
 // HasStill reports whether a camera has a still to serve: it is on the
 // streaming server (the still sits beside its stream), or it has a still
 // source of its own.
 func HasStill(src, stillSrc string) bool {
-	return memfsHLS.MatchString(src) || stillSrc != ""
+	return camstream.StreamOf(camstream.Camera{Src: src, StillSrc: stillSrc}).Still != ""
+}
+
+// proxied reports whether a camera plays through the signed HLS proxy.
+func proxied(src string) bool {
+	return camstream.StreamOf(camstream.Camera{Src: src}).Proxied()
 }
 
 // externalStillClient fetches a camera's still source and any HLS fallback.
@@ -162,17 +159,21 @@ func HasStill(src, stillSrc string) bool {
 var externalStillClient = webhooks.SafeClient()
 
 // StillFor returns the watermarked latest still of a camera: the streaming
-// server's (SnapshotForSource) for a camera on it, else the camera's still
+// server's for a camera on it, else the camera's still
 // source (videos.still_src), else archive.ErrSkip. Only a failed external
 // still can fall back to a frame of the camera's HLS stream. Every
 // still of a camera goes through here: snapshot.jpg, the poster, the
 // private still and the archive. client is used for the streaming server
 // only.
 func StillFor(ctx context.Context, client *http.Client, src, stillSrc string, projection []byte) ([]byte, error) {
-	if memfsHLS.MatchString(src) || stillSrc == "" {
-		return SnapshotForSource(ctx, client, src, projection)
+	s := camstream.StreamOf(camstream.Camera{Src: src, StillSrc: stillSrc})
+	switch {
+	case s.Still == "":
+		return nil, archive.ErrSkip
+	case s.Proxied():
+		return brandedSnapshot(ctx, client, s.Still, projection)
 	}
-	b, err := brandedSnapshot(ctx, externalStillClient, stillSrc, projection)
+	b, err := brandedSnapshot(ctx, externalStillClient, s.Still, projection)
 	if err == nil || ctx.Err() != nil {
 		return b, err
 	}

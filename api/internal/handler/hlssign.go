@@ -399,7 +399,7 @@ func newHLSStreamToken(store hlsStore) http.HandlerFunc {
 				staff = true
 			}
 		}
-		if !memfsHLS.MatchString(src.Src) {
+		if !proxied(src.Src) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "camera has no proxied stream"})
 			return
 		}

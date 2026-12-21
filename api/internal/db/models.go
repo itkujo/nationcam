@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/brandon-relentnet/nationcam/api/internal/seal"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -38,6 +39,7 @@ type Account struct {
 	OverSeatsSince       pgtype.Timestamptz `json:"over_seats_since"`
 	AlwaysReview         bool               `json:"always_review"`
 	WeatherDayRules      json.RawMessage    `json:"weather_day_rules"`
+	RestreamSlots        int32              `json:"restream_slots"`
 }
 
 type AccountInvite struct {
@@ -148,11 +150,38 @@ type BillingEvent struct {
 	CreatedAt       time.Time       `json:"created_at"`
 }
 
+type CameraIngest struct {
+	VideoID          int32              `json:"video_id"`
+	StreamServerID   int32              `json:"stream_server_id"`
+	Mode             string             `json:"mode"`
+	PullUrlSealed    seal.Value         `json:"pull_url_sealed"`
+	PullHost         string             `json:"pull_host"`
+	PushKeyHash      pgtype.Text        `json:"push_key_hash"`
+	PushKeyHint      string             `json:"push_key_hint"`
+	PushKeyCreatedAt pgtype.Timestamptz `json:"push_key_created_at"`
+	Serving          bool               `json:"serving"`
+	LastError        string             `json:"last_error"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
 type CameraPlacement struct {
 	VideoID       int32              `json:"video_id"`
 	SublocationID int32              `json:"sublocation_id"`
 	FromAt        time.Time          `json:"from_at"`
 	ToAt          pgtype.Timestamptz `json:"to_at"`
+}
+
+type CameraRestream struct {
+	RestreamID      int32      `json:"restream_id"`
+	VideoID         int32      `json:"video_id"`
+	Name            string     `json:"name"`
+	ServerUrlSealed seal.Value `json:"server_url_sealed"`
+	StreamKeySealed seal.Value `json:"stream_key_sealed"`
+	Enabled         bool       `json:"enabled"`
+	CreatedBy       string     `json:"created_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 type Event struct {
@@ -301,6 +330,18 @@ type State struct {
 	TitleUrl    string    `json:"title_url"`
 	TourismName string    `json:"tourism_name"`
 	TourismUrl  string    `json:"tourism_url"`
+}
+
+type StreamServer struct {
+	StreamServerID    int32      `json:"stream_server_id"`
+	Name              string     `json:"name"`
+	AgentUrl          string     `json:"agent_url"`
+	AgentSecretSealed seal.Value `json:"agent_secret_sealed"`
+	IngestHost        string     `json:"ingest_host"`
+	AccessSecretHash  string     `json:"access_secret_hash"`
+	Enabled           bool       `json:"enabled"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 type Sublocation struct {

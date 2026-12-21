@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 )
 
@@ -132,6 +133,11 @@ func (d Deps) camera(r db.ListCamerasV1Row) Camera {
 	return c
 }
 
+// streamOf says where a camera streams.
+func streamOf(r db.ListCamerasV1Row) camstream.Stream {
+	return camstream.StreamOf(camstream.Camera{Src: r.Src, StillSrc: r.StillSrc, StreamID: r.StreamID.String})
+}
+
 // states works out each row's state, asking the streaming server only about
 // cameras that are meant to be running.
 func (d Deps) states(ctx context.Context, rows []db.ListCamerasV1Row) []CameraStatus {
@@ -146,7 +152,8 @@ func (d Deps) states(ctx context.Context, rows []db.ListCamerasV1Row) []CameraSt
 		case "paused":
 			out[i].State = statePaused
 		case "active":
-			if d.StreamState == nil || !r.StreamID.Valid {
+			process := streamOf(r).Process
+			if d.StreamState == nil || process == "" {
 				out[i].State = stateUnknown
 				continue
 			}
@@ -156,7 +163,7 @@ func (d Deps) states(ctx context.Context, rows []db.ListCamerasV1Row) []CameraSt
 				defer wg.Done()
 				defer func() { <-sem }()
 				out[i].State = d.StreamState(ctx, streamID, id)
-			}(i, r.StreamID.String, r.VideoID)
+			}(i, process, r.VideoID)
 		default: // rejected, inactive
 			out[i].State = stateOffline
 		}

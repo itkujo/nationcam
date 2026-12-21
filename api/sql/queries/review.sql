@@ -37,7 +37,7 @@ ORDER BY v.created_at;
 -- name: RejectPendingVideosInSublocation :many
 UPDATE videos SET status = 'rejected', review_note = $2
 WHERE sublocation_id = $1 AND status = 'pending'
-RETURNING video_id, stream_id;
+RETURNING video_id, src, stream_id;
 
 -- RejectUnreviewedVideosInSublocation is the cascade when staff turn down a
 -- location that went live without a review (DAN-627): its cameras that nobody
@@ -49,7 +49,7 @@ RETURNING video_id, stream_id;
 UPDATE videos SET status = 'rejected', review_note = $2
 WHERE sublocation_id = $1
   AND (status = 'pending' OR (auto_approved AND status IN ('active', 'paused')))
-RETURNING video_id, stream_id, source_key, account_id;
+RETURNING video_id, src, stream_id, source_key, account_id;
 
 -- ── Review blocks (DAN-627) ──────────────────────────────────
 -- What staff turned down on an account that had gone live unreviewed. The

@@ -1147,3 +1147,85 @@ CREATE TABLE IF NOT EXISTS people (
   email      TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ── Streaming on MediaMTX (DAN-642, docs/streaming-mediamtx.md) ─────
+-- What NationCam's own streaming service will run from. Our database is the
+-- source of truth: a MediaMTX server's own list is a copy it loses at every
+-- restart. Nothing writes these tables yet and no camera uses them. videos.src
+-- and videos.stream_id stay as they are until Restreamer is gone: they are the
+-- way back.
+--
+-- A *_sealed column holds AES-256-GCM (internal/seal, key STREAM_SECRETS_KEY)
+-- bound to its table, column and row id, so a value copied elsewhere does not
+-- open. Because of that a row's id is known before the row is written (see
+-- NextStreamServerID). Not stored, because both follow from what is: a
+-- camera's path on the server (live/cam-{video_id}) and whether it should run
+-- (videos.status, videos.billing_stopped_at).
+CREATE TABLE IF NOT EXISTS stream_servers (
+  stream_server_id    SERIAL PRIMARY KEY,
+  name                TEXT NOT NULL,
+  -- Where the API reaches the agent, over the private network.
+  agent_url           TEXT NOT NULL,
+  agent_secret_sealed BYTEA NOT NULL,
+  -- The public host name cameras push to.
+  ingest_host         TEXT NOT NULL,
+  -- Hex SHA-256 of the secret MediaMTX sends with its access check.
+  access_secret_hash  TEXT NOT NULL,
+  enabled             BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS camera_ingests (
+  video_id            INTEGER PRIMARY KEY REFERENCES videos(video_id) ON DELETE CASCADE,
+  -- Which server holds the camera. A server that holds one cannot be deleted.
+  stream_server_id    INTEGER NOT NULL REFERENCES stream_servers(stream_server_id),
+  -- pull: we read the camera's RTSP address. push: the camera sends to us.
+  mode                TEXT NOT NULL CHECK (mode IN ('pull', 'push')),
+  pull_url_sealed     BYTEA,
+  pull_host           TEXT NOT NULL DEFAULT '',
+  -- Hex SHA-256 of the push key (32 random bytes), and its last four characters.
+  push_key_hash       TEXT,
+  push_key_hint       TEXT NOT NULL DEFAULT '',
+  push_key_created_at TIMESTAMPTZ,
+  -- Whether the site and the archive read the camera from this server.
+  serving             BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Why the server does not have the camera as stored: a sentence of ours,
+  -- never an address or a server's own words, which can carry a password.
+  last_error          TEXT NOT NULL DEFAULT '',
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- Only the credential of the mode in use is kept.
+  CONSTRAINT camera_ingests_credential CHECK (
+    (mode = 'pull' AND pull_url_sealed IS NOT NULL AND push_key_hash IS NULL) OR
+    (mode = 'push' AND push_key_hash IS NOT NULL AND pull_url_sealed IS NULL))
+);
+CREATE INDEX IF NOT EXISTS camera_ingests_server ON camera_ingests (stream_server_id);
+
+-- Where else a camera is sent (YouTube and the like): a paid add-on.
+CREATE TABLE IF NOT EXISTS camera_restreams (
+  restream_id       SERIAL PRIMARY KEY,
+  video_id          INTEGER NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE,
+  name              TEXT NOT NULL,
+  server_url_sealed BYTEA NOT NULL,
+  stream_key_sealed BYTEA NOT NULL,
+  enabled           BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by        TEXT NOT NULL DEFAULT '',
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS camera_restreams_video ON camera_restreams (video_id);
+
+-- How many restreams the account has paid for; staff set it.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS restream_slots INTEGER NOT NULL DEFAULT 0
+  CHECK (restream_slots >= 0);
+
+CREATE OR REPLACE TRIGGER trg_stream_servers_updated
+  BEFORE UPDATE ON stream_servers
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE OR REPLACE TRIGGER trg_camera_ingests_updated
+  BEFORE UPDATE ON camera_ingests
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE OR REPLACE TRIGGER trg_camera_restreams_updated
+  BEFORE UPDATE ON camera_restreams
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();

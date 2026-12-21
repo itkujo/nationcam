@@ -358,7 +358,7 @@ func (q *Queries) GetAccountByStripeCustomer(ctx context.Context, customer strin
 }
 
 const getCameraStream = `-- name: GetCameraStream :one
-SELECT v.video_id, v.account_id, v.status, v.stream_id, v.billing_stopped_at,
+SELECT v.video_id, v.account_id, v.status, v.src, v.stream_id, v.billing_stopped_at,
        (v.visibility = 'private' OR COALESCE(sub.visibility, 'public') = 'private')::bool AS private,
        a.plan, COALESCE(a.billing_status, 'exempt')::text AS billing_status, a.grace_ends_at,
        a.service_override, a.service_override_until,
@@ -374,6 +374,7 @@ type GetCameraStreamRow struct {
 	VideoID              int32              `json:"video_id"`
 	AccountID            *int32             `json:"account_id"`
 	Status               string             `json:"status"`
+	Src                  string             `json:"src"`
 	StreamID             pgtype.Text        `json:"stream_id"`
 	BillingStoppedAt     pgtype.Timestamptz `json:"billing_stopped_at"`
 	Private              bool               `json:"private"`
@@ -397,6 +398,7 @@ func (q *Queries) GetCameraStream(ctx context.Context, videoID int32) (GetCamera
 		&i.VideoID,
 		&i.AccountID,
 		&i.Status,
+		&i.Src,
 		&i.StreamID,
 		&i.BillingStoppedAt,
 		&i.Private,
