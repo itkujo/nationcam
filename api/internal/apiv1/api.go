@@ -170,6 +170,10 @@ type Deps struct {
 	// nil: 503.
 	Radar *radar.Service
 
+	// WeatherKey signs passes for the weather service (WEATHER_SIGNING_KEY,
+	// DAN-650). "": get-weather-pass answers 503.
+	WeatherKey string
+
 	// AudioStations lists the stations for a camera's player; cameraID 0
 	// means no camera.
 	AudioStations func(ctx context.Context, cameraID int32) []AudioStation
@@ -281,6 +285,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerWeatherRecorder(api, d)
 	registerWeatherBackfill(api, d)
 	registerSiteConditions(api, d)
+	registerWeatherPass(api, d)
 	registerStaffAccounts(api, d)
 	registerBilling(api, d)
 	registerPayments(api, d)

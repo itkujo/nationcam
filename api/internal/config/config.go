@@ -153,6 +153,11 @@ type Config struct {
 	// mailbox, never a person's own address.
 	NWSUserAgentContact string
 
+	// WeatherSigningKey signs the passes the weather service asks for
+	// (WEATHER_SIGNING_KEY, DAN-650), the same value there. Empty: no passes
+	// are given out. Never logged.
+	WeatherSigningKey string
+
 	// Self-hosted Umami analytics reader (all optional; never logged).
 	UmamiAPIURL    string
 	UmamiWebsiteID string
@@ -251,6 +256,7 @@ func Load() (*Config, error) {
 		MailPublicOrigin:       strings.TrimSpace(os.Getenv("MAIL_PUBLIC_ORIGIN")),
 		WeatherRecorderSources: strings.TrimSpace(os.Getenv("WEATHER_RECORDER_SOURCES")),
 		NWSUserAgentContact:    strings.TrimSpace(os.Getenv("NWS_USER_AGENT_CONTACT")),
+		WeatherSigningKey:      strings.TrimSpace(os.Getenv("WEATHER_SIGNING_KEY")),
 
 		UmamiAPIURL:    strings.TrimSpace(os.Getenv("UMAMI_API_URL")),
 		UmamiWebsiteID: strings.TrimSpace(os.Getenv("UMAMI_WEBSITE_ID")),

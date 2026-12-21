@@ -267,6 +267,11 @@ HLS_SIGNING_KEY=<32+ random chars — HMAC key for /api/hls tokens and signed UR
                                 # unset: random per-process key + one WARN line; streams play,
                                 # but issued URLs die on restart and differ across replicas
 
+# Passes for the weather service (DAN-650, see "Base map") — set it in production, same value on api and weather
+WEATHER_SIGNING_KEY=<32+ random chars — HMAC key for the passes weather.nationcam.com asks for>
+                                # unset on weather: it answers anyone (one WARN at boot)
+                                # unset on api: get-weather-pass answers 503 and the site asks without a pass
+
 # The website's credential for /api/v1 (DAN-584) — REQUIRED, same value on api and web-next
 SITE_API_KEY=<32+ random chars — web-next sends "Bearer nc_site_<key>" for /api/v1/catalogue>
                                 # unset on api: the credential does not exist (401)
@@ -2627,8 +2632,8 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
 DAN-646. A dark, quiet map of the United States and its territories that we
 serve ourselves, for any page, from the **weather service** (`weather/`,
 https://weather.nationcam.com): a small Go program of its own, standard library
-only, no database, nothing secret. It is meant to hold other public weather data
-later. Nobody else is asked for anything, so nobody learns where a private site
+only, no database, one secret (the key that checks passes, below). It is meant to
+hold other public weather data later, behind the same lock. Nobody else is asked for anything, so nobody learns where a private site
 is. **Do not add a source, sprite, font or tile address of another host to the
 map.** `TestStyleAsksNobodyElse` and `resolveStyle` (`web-next/src/lib/baseMap.ts`)
 refuse one.
@@ -2661,23 +2666,51 @@ refuse one.
   docker restart <weather container>   # its log says "map: serving" when done
   ```
 
-- **Addresses**, open to anyone, `GET` only: `/map/style`,
+- **Passes** (DAN-650). With `WEATHER_SIGNING_KEY` set, every address but
+  `/health` answers only a request that carries a pass from our API; the owner
+  wants the service used by our site alone. `get-weather-pass`
+  (`apiv1/weatherpass.go`, `GET /v1/weather/pass`, scope `read:weather`: anyone
+  signed in, or an account token, never the website's credential) makes it:
+  `{exp}.{HMAC-SHA256}`, ten minutes, any number of requests, nothing in it about
+  who asked. `weather/pass.go` checks it with the same key and asks nobody. Both
+  tests hold one worked example, so the two halves cannot drift.
+  - It goes in the header `X-Weather-Pass`, **never the address**: an address
+    that changed would lose the browser its 30-day copy of every tile. A browser
+    therefore asks first (`OPTIONS`) about each address; the answer is kept for
+    as long as the browser allows and does not count towards the limit below.
+  - 401: no pass, or one that is forged, run out (30 s of clock difference
+    allowed) or claims longer than ten minutes. 403: the `Origin` or `Referer`
+    names a page that is not ours. A program with an account token names none,
+    and its pass is enough. Neither says more than that.
+  - No key on `weather`: it answers anyone, with one WARN at boot. No key on
+    `api`: 503, and the site asks without a pass. So a deploy is safe in any
+    order; the lock closes when both have the key. **New feeds go inside
+    `files` in `routes()`** (`server.go`), which is what the lock covers.
+  - The web side is `weatherFetcher` (`lib/baseMap.ts`): one pass for all
+    requests, replaced a minute early, or once when refused, and the request made
+    again. Use it for anything the site reads from the service. The map
+    library's request hook (`viaFetcher`) sends tiles and letters through it,
+    because the library cannot ask again by itself (a set of letters it once failed
+    to get stays in another font). Still refused: the picture card.
+- **Addresses**, `GET` only: `/map/style`,
   `/map/tiles/{build}/{z}/{x}/{y}`, `/map/glyphs/{font}/{range}`, and `/health`
   (200 while it runs; `"map"` is `ready` or `fetching`). `{build}` is a hash of the
   file's header, so a browser keeps a tile for 30 days and a new file has new
-  addresses. Browsers may read them from nationcam.com, www, overwatch and
-  localhost (`server.go`). 3000 requests a minute per address.
+  addresses. They are `Cache-Control: private`: kept by the browser that asked,
+  not by a cache that would hand them to someone without a pass. Browsers may
+  read them from nationcam.com, www, overwatch and localhost (`server.go`). 3000
+  requests a minute per address.
 - **`basemap/`**: `pmtiles.go` reads the archive (our own reader; it refuses a file
   cut short), `basemap.go` the tiles, style and letters, `style.json` the drawing.
   The numbers of a tile are only compared with the archive's index and never
   become a path.
-- **Settings**, all with defaults: `PORT`, `HOST`, `PROXY_HOPS` (compose passes
+- **Settings**, all with defaults but `WEATHER_SIGNING_KEY`: `PORT`, `HOST`, `PROXY_HOPS` (compose passes
   `SITE_PROXY_HOPS`; it decides whose address the limit counts), `MAP_FILE`,
   `MAP_REGION`, `MAP_MAX_ZOOM`.
 - **The website** knows the service's address in one place, `WEATHER_ORIGIN` in
   `lib/baseMap.ts`. In development `VITE_WEATHER_ORIGIN=http://localhost:5647`
-  points it at a local one. The browser asks the service directly, without
-  credentials. No answer: the picture card.
+  points it at a local one. The browser asks the service directly, with a pass and
+  no other credential. No answer: the picture card.
 - **Left out**: the Aleutians west of 180°, where no radar reaches either.
 - **Tests**: `go test ./...` in `weather/`, and the CI job `weather`, which also
   builds the image and, when `weather/` changed, has it fetch a small map for

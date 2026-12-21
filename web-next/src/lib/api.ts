@@ -71,6 +71,7 @@ import type {
   WeatherDayRules,
   WeatherDayRulesAnswer,
   WeatherDays,
+  WeatherPass,
 } from '@/lib/types'
 import type {
   V1Account,
@@ -537,6 +538,17 @@ export async function fetchSiteRadarMap(
   token?: string | null,
 ): Promise<SiteRadarMap> {
   return v1<SiteRadarMap>('GET', `/locations/${locationId}/radar/map`, token)
+}
+
+/**
+ * A pass for the weather service (DAN-650), for `weatherFetcher`. Null when
+ * there is none to be had, whatever the reason (503: the API gives out none;
+ * 404: an older API): the service may be open, and says so itself.
+ */
+export async function fetchWeatherPass(
+  token?: string | null,
+): Promise<WeatherPass | null> {
+  return v1<WeatherPass>('GET', '/weather/pass', token).catch(() => null)
 }
 
 /** NWS alerts in force at one of the caller's locations; `[]` on any failure. */

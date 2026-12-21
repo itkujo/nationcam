@@ -514,6 +514,17 @@ describe('public reads', () => {
     })
   })
 
+  it('get a pass for the weather service, or null', async () => {
+    const answer = { pass: '1.x', header: 'X-Weather-Pass', ttl_seconds: 600 }
+    routes['GET /v1/weather/pass'] = () => answer
+    expect(await api.fetchWeatherPass('tok')).toEqual(answer)
+    expect(calls[0].headers.get('authorization')).toBe('Bearer tok')
+    for (const status of [404, 503]) {
+      routes['GET /v1/weather/pass'] = () => v1err(status, 'x', 'no')
+      expect(await api.fetchWeatherPass('tok')).toBeNull()
+    }
+  })
+
   it('fall back to no panel and no alerts for a member', async () => {
     routes['GET /v1/locations/7/weather'] = () => v1err(404, 'not_found', 'x')
     routes['GET /v1/locations/7/conditions'] = () =>

@@ -14,7 +14,7 @@ import (
 
 func withMap(t *testing.T, hops int) (*server, http.Handler) {
 	t.Helper()
-	s := newServer(hops, func() time.Time { return time.Unix(6000, 0) })
+	s := newServer("", hops, func() time.Time { return time.Unix(6000, 0) })
 	m, err := basemap.NewFake(map[basemap.Address][]byte{{}: []byte("the world"), {Z: 1, X: 1}: []byte("a quarter")}, [4]float64{-180, -85, 180, 85})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestMapFiles(t *testing.T) {
 		"/", "/map", "/map/tiles/x/1/0/0", "/map/tiles/x/9/0/0", "/map/tiles/x/0/5/5", "/map/tiles/x/0/-1/0", "/map/tiles/x/0/0/x",
 		"/map/tiles/x/99999999999999999999/0/0", "/map/glyphs/..%2Fstyle.json/0-255", "/map/glyphs/noto-sans-regular/1-256", "/map/glyphs/OFL.txt/0-255",
 	} {
-		if w := get(h, path); w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "public") {
+		if w := get(h, path); w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "max-age") {
 			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Cache-Control"))
 		}
 	}
@@ -87,7 +87,7 @@ func TestMapFiles(t *testing.T) {
 
 // Without a map it is alive, says so, and nobody may remember the refusal.
 func TestBeforeTheMapIsThere(t *testing.T) {
-	h := newServer(1, time.Now).routes()
+	h := newServer("", 1, time.Now).routes()
 	if w := get(h, "/health"); w.Code != 200 || !strings.Contains(w.Body.String(), `"map":"fetching"`) {
 		t.Errorf("health: %d %s", w.Code, w.Body)
 	}
@@ -162,7 +162,7 @@ func TestCaller(t *testing.T) {
 		if c.fwd != "" {
 			r.Header.Set("X-Forwarded-For", c.fwd)
 		}
-		if got := newServer(c.hops, time.Now).caller(r).String(); got != c.is {
+		if got := newServer("", c.hops, time.Now).caller(r).String(); got != c.is {
 			t.Errorf("%+v: %s", c, got)
 		}
 	}
