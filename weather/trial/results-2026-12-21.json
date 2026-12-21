@@ -1,0 +1,1578 @@
+{
+ "about": {
+  "started": "2026-12-21T08:34:14.315353+00:00",
+  "cpus": 4,
+  "wgrib2": "3.8.0"
+ },
+ "mrms_conus": {
+  "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MergedBaseReflectivityQC_00.50/20261221/MRMS_MergedBaseReflectivityQC_00.50_20261221-083205.grib2.gz",
+  "bytes_total": 1741321,
+  "bytes_unpacked": 1794496,
+  "fetch_seconds": 0.74,
+  "messages": [
+   "MergedBaseReflectivityQC:500 m above mean sea level:anl:packing=Grid point data - Portable Network Graphics (PNG),_:code table 5.0=41 Grid point data - Portable Network Graphics (PNG):winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(7000 x 3500) units 1e-06 input WE:NS output WE:SN res 48 lat 54.995000 to 20.005001 by 0.010000 lon 230.004999 to 299.994997 by 0.010000 #points=24500000",
+  "decode_seconds": 0.323,
+  "decode_peak_mb": 149,
+  "native_grid": [
+   7000,
+   3500
+  ],
+  "no_radar_here": 0.3372,
+  "no_echo": 0.5916,
+  "echo": 0.0712,
+  "min_dbz": -32.0,
+  "max_dbz": 47.0
+ },
+ "textures": {
+  "mrms_conus_7000x3500": {
+   "plane": [
+    7000,
+    3500
+   ],
+   "planes": 1,
+   "raw": 24500000,
+   "grey_png": 1196474,
+   "gzip": 1395165,
+   "brotli": 1218800
+  },
+  "mrms_conus_3500x1750": {
+   "plane": [
+    3500,
+    1750
+   ],
+   "planes": 1,
+   "raw": 6125000,
+   "grey_png": 362495,
+   "gzip": 400597,
+   "brotli": 357992
+  },
+  "mrms_alaska_5000x2200": {
+   "plane": [
+    5000,
+    2200
+   ],
+   "planes": 1,
+   "raw": 11000000,
+   "grey_png": 66420,
+   "gzip": 59988,
+   "brotli": 47222
+  },
+  "mrms_hawaii_2600x2200": {
+   "plane": [
+    2600,
+    2200
+   ],
+   "planes": 1,
+   "raw": 5720000,
+   "grey_png": 46694,
+   "gzip": 38260,
+   "brotli": 32079
+  },
+  "mrms_carib_3000x1500": {
+   "plane": [
+    3000,
+    1500
+   ],
+   "planes": 1,
+   "raw": 4500000,
+   "grey_png": 11485,
+   "gzip": 9739,
+   "brotli": 6022
+  },
+  "mrms_guam_2000x1800": {
+   "plane": [
+    2000,
+    1800
+   ],
+   "planes": 1,
+   "raw": 3600000,
+   "grey_png": 16789,
+   "gzip": 14473,
+   "brotli": 10267
+  },
+  "hrrr_592x256": {
+   "plane": [
+    592,
+    256
+   ],
+   "planes": 3,
+   "raw": 454656,
+   "grey_png": 146026,
+   "gzip": 173992,
+   "brotli": 169330,
+   "rgb_png": 142806
+  },
+  "hrrr_1184x512": {
+   "plane": [
+    1184,
+    512
+   ],
+   "planes": 3,
+   "raw": 1818624,
+   "grey_png": 475080,
+   "gzip": 576347,
+   "brotli": 543865,
+   "rgb_png": 468713
+  },
+  "hrrr_1184x512_quarter": {
+   "plane": [
+    1184,
+    512
+   ],
+   "planes": 3,
+   "raw": 1818624,
+   "grey_png": 560644,
+   "gzip": 709202,
+   "brotli": 674199,
+   "rgb_png": 563887
+  },
+  "hrrr_2368x1024": {
+   "plane": [
+    2368,
+    1024
+   ],
+   "planes": 3,
+   "raw": 7274496,
+   "grey_png": 1394005,
+   "gzip": 1729399,
+   "brotli": 1616585,
+   "rgb_png": 1385964
+  },
+  "gfs_global_1440x721": {
+   "plane": [
+    1440,
+    721
+   ],
+   "planes": 3,
+   "raw": 3114720,
+   "grey_png": 826446,
+   "gzip": 1029117,
+   "brotli": 972822,
+   "rgb_png": 835992
+  },
+  "gfs_us_640x361": {
+   "plane": [
+    640,
+    361
+   ],
+   "planes": 3,
+   "raw": 693120,
+   "grey_png": 206987,
+   "gzip": 258872,
+   "brotli": 251383,
+   "rgb_png": 207042
+  },
+  "waves_us_640x361": {
+   "plane": [
+    640,
+    361
+   ],
+   "planes": 4,
+   "raw": 924160,
+   "grey_png": 224011,
+   "gzip": 289515,
+   "brotli": 268065
+  },
+  "swell1_us_640x361": {
+   "plane": [
+    640,
+    361
+   ],
+   "planes": 4,
+   "raw": 924160,
+   "grey_png": 266949,
+   "gzip": 323925,
+   "brotli": 306425
+  },
+  "waves_conus_451x226": {
+   "plane": [
+    451,
+    226
+   ],
+   "planes": 4,
+   "raw": 407704,
+   "grey_png": 73535,
+   "gzip": 93748,
+   "brotli": 85697
+  },
+  "swell1_conus_451x226": {
+   "plane": [
+    451,
+    226
+   ],
+   "planes": 4,
+   "raw": 407704,
+   "grey_png": 82646,
+   "gzip": 100092,
+   "brotli": 92629
+  }
+ },
+ "mrms_alaska": {
+  "url": "https://noaa-mrms-pds.s3.amazonaws.com/ALASKA/MergedBaseReflectivityQC_00.50/20261221/MRMS_MergedBaseReflectivityQC_00.50_20261221-083258.grib2.gz",
+  "bytes_total": 87160,
+  "bytes_unpacked": 102776,
+  "fetch_seconds": 0.38,
+  "messages": [
+   "MergedBaseReflectivityQC:500 m above mean sea level:anl:packing=Grid point data - Portable Network Graphics (PNG),_:code table 5.0=41 Grid point data - Portable Network Graphics (PNG):winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(5000 x 2200) units 1e-06 input WE:NS output WE:SN res 48 lat 71.995000 to 50.005000 by 0.010000 lon 184.005000 to 233.994998 by 0.010000 #points=11000000",
+  "decode_seconds": 0.136,
+  "decode_peak_mb": 70,
+  "native_grid": [
+   5000,
+   2200
+  ],
+  "no_radar_here": 0.5436,
+  "no_echo": 0.4527,
+  "echo": 0.0037,
+  "min_dbz": -30.0,
+  "max_dbz": 40.0
+ },
+ "mrms_hawaii": {
+  "url": "https://noaa-mrms-pds.s3.amazonaws.com/HAWAII/MergedBaseReflectivityQC_00.50/20261221/MRMS_MergedBaseReflectivityQC_00.50_20261221-083257.grib2.gz",
+  "bytes_total": 62925,
+  "bytes_unpacked": 69040,
+  "fetch_seconds": 0.34,
+  "messages": [
+   "MergedBaseReflectivityQC:500 m above mean sea level:anl:packing=Grid point data - Portable Network Graphics (PNG),_:code table 5.0=41 Grid point data - Portable Network Graphics (PNG):winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(2600 x 2200) units 1e-06 input WE:NS output WE:SN res 48 lat 25.997500 to 15.002500 by 0.005000 lon 196.002500 to 208.997499 by 0.005000 #points=5720000",
+  "decode_seconds": 0.075,
+  "decode_peak_mb": 40,
+  "native_grid": [
+   2600,
+   2200
+  ],
+  "no_radar_here": 0.2911,
+  "no_echo": 0.7049,
+  "echo": 0.0041,
+  "min_dbz": -1.5,
+  "max_dbz": 47.5
+ },
+ "mrms_carib": {
+  "url": "https://noaa-mrms-pds.s3.amazonaws.com/CARIB/MergedBaseReflectivityQC_00.50/20261221/MRMS_MergedBaseReflectivityQC_00.50_20261221-083258.grib2.gz",
+  "bytes_total": 13881,
+  "bytes_unpacked": 20383,
+  "fetch_seconds": 0.22,
+  "messages": [
+   "MergedBaseReflectivityQC:500 m above mean sea level:anl:packing=Grid point data - Portable Network Graphics (PNG),_:code table 5.0=41 Grid point data - Portable Network Graphics (PNG):winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(3000 x 1500) units 1e-06 input WE:NS output WE:SN res 48 lat 24.995000 to 10.005000 by 0.010000 lon 270.004999 to 299.994998 by 0.010000 #points=4500000",
+  "decode_seconds": 0.056,
+  "decode_peak_mb": 32,
+  "native_grid": [
+   3000,
+   1500
+  ],
+  "no_radar_here": 0.7956,
+  "no_echo": 0.2041,
+  "echo": 0.0003,
+  "min_dbz": 3.5,
+  "max_dbz": 47.5
+ },
+ "mrms_guam": {
+  "url": "https://noaa-mrms-pds.s3.amazonaws.com/GUAM/MergedBaseReflectivityQC_00.50/20261221/MRMS_MergedBaseReflectivityQC_00.50_20261221-083258.grib2.gz",
+  "bytes_total": 24082,
+  "bytes_unpacked": 28289,
+  "fetch_seconds": 0.3,
+  "messages": [
+   "MergedBaseReflectivityQC:500 m above mean sea level:anl:packing=Grid point data - Portable Network Graphics (PNG),_:code table 5.0=41 Grid point data - Portable Network Graphics (PNG):winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(2000 x 1800) units 1e-06 input WE:NS output WE:SN res 48 lat 17.997500 to 9.002500 by 0.005000 lon 140.002500 to 149.997500 by 0.005000 #points=3600000",
+  "decode_seconds": 0.046,
+  "decode_peak_mb": 27,
+  "native_grid": [
+   2000,
+   1800
+  ],
+  "no_radar_here": 0.3855,
+  "no_echo": 0.6129,
+  "echo": 0.0016,
+  "min_dbz": 3.0,
+  "max_dbz": 48.5
+ },
+ "hrrr": {
+  "url": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20261221/conus/hrrr.t07z.wrfsfcf00.grib2",
+  "bytes_fetched": {
+   "UGRD:10 m above ground": 2381615,
+   "VGRD:10 m above ground": 2381615,
+   "GUST:surface": 1336005
+  },
+  "bytes_total": 6099235,
+  "fetch_seconds": 2.1,
+  "messages": [
+   "UGRD:10 m above ground:anl:packing=Grid point data - simple packing,s:code table 5.0=0 Grid point data - simple packing:winds(grid):no bitmap",
+   "VGRD:10 m above ground:anl:packing=Grid point data - simple packing,s:code table 5.0=0 Grid point data - simple packing:winds(grid):no bitmap",
+   "GUST:surface:anl:packing=Grid point data - complex packing and spatial differencing,c3:code table 5.0=3 Grid point data - complex packing and spatial differencing:winds(grid):no bitmap"
+  ],
+  "grid": "1:0:grid_template=30:winds(grid): Lambert Conformal: (1799 x 1059) input WE:SN output WE:SN res 8 Lat1 21.138123 Lon1 237.280472 LoV 262.500000 LatD 38.500000 Latin1 38.500000 Latin2 38.500000 LatSP 0.000000 LonSP 0.000000 North Pole (1799 x 1059) Dx 3000.000000 m Dy 3000.000000 m",
+  "decode_seconds": 0.031,
+  "decode_peak_mb": 26,
+  "native_grid": [
+   1799,
+   1059
+  ],
+  "regrid_293x129": {
+   "seconds": 0.249,
+   "peak_mb": 152
+  },
+  "regrid_592x256": {
+   "seconds": 0.321,
+   "peak_mb": 176
+  },
+  "regrid_1184x512": {
+   "seconds": 0.664,
+   "peak_mb": 266
+  },
+  "regrid_2368x1024": {
+   "seconds": 1.457,
+   "peak_mb": 619
+  }
+ },
+ "gfs": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/atmos/gfs.t00z.pgrb2.0p25.f007",
+  "bytes_fetched": {
+   "UGRD:10 m above ground": 965039,
+   "VGRD:10 m above ground": 943131,
+   "GUST:surface": 613013
+  },
+  "bytes_total": 2521183,
+  "fetch_seconds": 2.08,
+  "messages": [
+   "UGRD:10 m above ground:7 hour fcst:packing=Grid point data - complex packing and spatial differencing,c3:code table 5.0=3 Grid point data - complex packing and spatial differencing:winds(N/S):no bitmap",
+   "VGRD:10 m above ground:7 hour fcst:packing=Grid point data - complex packing and spatial differencing,c3:code table 5.0=3 Grid point data - complex packing and spatial differencing:winds(N/S):no bitmap",
+   "GUST:surface:7 hour fcst:packing=Grid point data - complex packing and spatial differencing,c3:code table 5.0=3 Grid point data - complex packing and spatial differencing:winds(N/S):no bitmap"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(1440 x 721) units 1e-06 input WE:NS output WE:SN res 48 lat 90.000000 to -90.000000 by 0.250000 lon 0.000000 to 359.750000 by 0.250000 #points=1038240",
+  "decode_seconds": 0.024,
+  "decode_peak_mb": 16,
+  "native_grid": [
+   1440,
+   721
+  ]
+ },
+ "wgrib2_against_own_sums": {
+  "points": 27857,
+  "max_m_s": 0.044,
+  "mean_m_s": 0.02393,
+  "only_one_has_a_value": 38
+ },
+ "hrrr_against_gfs": {
+  "valid": "2026-12-21T07:00:00+00:00",
+  "gfs_run": "2026-12-21T00:00:00+00:00",
+  "both_over_m_s": 5,
+  "turned": {
+   "n": 8882,
+   "mean": -0.37,
+   "median": 0.23,
+   "mean_abs": 8.57,
+   "p90_abs": 17.87
+  },
+  "as_in_file": {
+   "n": 8862,
+   "mean": 2.04,
+   "median": 3.51,
+   "mean_abs": 14.98,
+   "p90_abs": 26.98
+  },
+  "speed_m_s": {
+   "n": 8882,
+   "mean": 0.13,
+   "median": 0.1,
+   "mean_abs": 1.27,
+   "p90_abs": 2.94
+  },
+  "bands": [
+   {
+    "lon": [
+     -125,
+     -113
+    ],
+    "expected_error_as_in_file": 13.4,
+    "turned": {
+     "n": 2540,
+     "mean": -2.57,
+     "median": -2.85,
+     "mean_abs": 9.69,
+     "p90_abs": 20.4
+    },
+    "as_in_file": {
+     "n": 2537,
+     "mean": 11.33,
+     "median": 11.69,
+     "mean_abs": 14.26,
+     "p90_abs": 27.48
+    }
+   },
+   {
+    "lon": [
+     -113,
+     -103
+    ],
+    "expected_error_as_in_file": 6.5,
+    "turned": {
+     "n": 951,
+     "mean": -0.03,
+     "median": -0.17,
+     "mean_abs": 10.2,
+     "p90_abs": 22.14
+    },
+    "as_in_file": {
+     "n": 951,
+     "mean": 6.6,
+     "median": 6.39,
+     "mean_abs": 11.65,
+     "p90_abs": 23.89
+    }
+   },
+   {
+    "lon": [
+     -103,
+     -92
+    ],
+    "expected_error_as_in_file": -0.0,
+    "turned": {
+     "n": 501,
+     "mean": 4.3,
+     "median": 4.87,
+     "mean_abs": 14.07,
+     "p90_abs": 27.53
+    },
+    "as_in_file": {
+     "n": 500,
+     "mean": 4.34,
+     "median": 6.04,
+     "mean_abs": 14.57,
+     "p90_abs": 26.64
+    }
+   },
+   {
+    "lon": [
+     -92,
+     -80
+    ],
+    "expected_error_as_in_file": -7.2,
+    "turned": {
+     "n": 981,
+     "mean": 0.26,
+     "median": 0.79,
+     "mean_abs": 9.03,
+     "p90_abs": 20.05
+    },
+    "as_in_file": {
+     "n": 980,
+     "mean": -6.81,
+     "median": -6.74,
+     "mean_abs": 10.92,
+     "p90_abs": 22.49
+    }
+   },
+   {
+    "lon": [
+     -80,
+     -65
+    ],
+    "expected_error_as_in_file": -15.6,
+    "turned": {
+     "n": 2264,
+     "mean": 0.04,
+     "median": 0.94,
+     "mean_abs": 7.18,
+     "p90_abs": 15.09
+    },
+    "as_in_file": {
+     "n": 2257,
+     "mean": -15.38,
+     "median": -15.01,
+     "mean_abs": 15.83,
+     "p90_abs": 27.01
+    }
+   }
+  ]
+ },
+ "airports": {
+  "valid": "2026-12-21T07:00:00+00:00",
+  "at_least_knots": 8,
+  "turned": {
+   "n": 21,
+   "mean": -0.14,
+   "median": 0.76,
+   "mean_abs": 9.93,
+   "p90_abs": 18.86
+  },
+  "as_in_file": {
+   "n": 21,
+   "mean": 1.13,
+   "median": 2.03,
+   "mean_abs": 15.94,
+   "p90_abs": 24.9
+  },
+  "gfs": {
+   "n": 21,
+   "mean": 2.73,
+   "median": 1.26,
+   "mean_abs": 12.18,
+   "p90_abs": 26.8
+  },
+  "east": {
+   "turned": {
+    "n": 7,
+    "mean": -1.03,
+    "median": -2.95,
+    "mean_abs": 7.38,
+    "p90_abs": 13.64
+   },
+   "as_in_file": {
+    "n": 7,
+    "mean": -13.25,
+    "median": -11.77,
+    "mean_abs": 13.83,
+    "p90_abs": 22.95
+   }
+  },
+  "west": {
+   "turned": {
+    "n": 8,
+    "mean": 2.86,
+    "median": 5.65,
+    "mean_abs": 12.38,
+    "p90_abs": 27.51
+   },
+   "as_in_file": {
+    "n": 8,
+    "mean": 16.46,
+    "median": 18.95,
+    "mean_abs": 21.17,
+    "p90_abs": 30.18
+   }
+  },
+  "speed_knots": {
+   "n": 21,
+   "mean": -2.93,
+   "median": -2.14,
+   "mean_abs": 3.11,
+   "p90_abs": 6.61
+  },
+  "rows": [
+   {
+    "id": "KAST",
+    "lon": -123.9,
+    "said": 310,
+    "kt": 18,
+    "hrrr": 311,
+    "unturned": 327,
+    "gfs": 314,
+    "hrrr_kt": 18.1
+   },
+   {
+    "id": "KEUG",
+    "lon": -123.2,
+    "said": 210,
+    "kt": 11,
+    "hrrr": 237,
+    "unturned": 253,
+    "gfs": 272,
+    "hrrr_kt": 12.8
+   },
+   {
+    "id": "KSEA",
+    "lon": -122.3,
+    "said": 320,
+    "kt": 13,
+    "hrrr": 325,
+    "unturned": 341,
+    "gfs": 297,
+    "hrrr_kt": 11.8
+   },
+   {
+    "id": "KOAK",
+    "lon": -122.2,
+    "said": 280,
+    "kt": 14,
+    "hrrr": 289,
+    "unturned": 305,
+    "gfs": 273,
+    "hrrr_kt": 7.4
+   },
+   {
+    "id": "KFAT",
+    "lon": -119.7,
+    "said": 340,
+    "kt": 16,
+    "hrrr": 332,
+    "unturned": 346,
+    "gfs": 326,
+    "hrrr_kt": 13.0
+   },
+   {
+    "id": "KBOI",
+    "lon": -116.2,
+    "said": 200,
+    "kt": 15,
+    "hrrr": 213,
+    "unturned": 225,
+    "gfs": 227,
+    "hrrr_kt": 13.9
+   },
+   {
+    "id": "KLAS",
+    "lon": -115.2,
+    "said": 190,
+    "kt": 8,
+    "hrrr": 160,
+    "unturned": 171,
+    "gfs": 200,
+    "hrrr_kt": 7.1
+   },
+   {
+    "id": "KSLC",
+    "lon": -112.0,
+    "said": 160,
+    "kt": 26,
+    "hrrr": 166,
+    "unturned": 175,
+    "gfs": 176,
+    "hrrr_kt": 18.0
+   },
+   {
+    "id": "KDEN",
+    "lon": -104.7,
+    "said": 200,
+    "kt": 16,
+    "hrrr": 205,
+    "unturned": 209,
+    "gfs": 203,
+    "hrrr_kt": 12.8
+   },
+   {
+    "id": "KAMA",
+    "lon": -101.7,
+    "said": 180,
+    "kt": 10,
+    "hrrr": 191,
+    "unturned": 193,
+    "gfs": 180,
+    "hrrr_kt": 8.4
+   },
+   {
+    "id": "KOKC",
+    "lon": -97.6,
+    "said": 160,
+    "kt": 8,
+    "hrrr": 164,
+    "unturned": 164,
+    "gfs": 187,
+    "hrrr_kt": 7.2
+   },
+   {
+    "id": "KICT",
+    "lon": -97.4,
+    "said": 190,
+    "kt": 9,
+    "hrrr": 182,
+    "unturned": 182,
+    "gfs": 176,
+    "hrrr_kt": 6.9
+   },
+   {
+    "id": "KDFW",
+    "lon": -97.0,
+    "said": 190,
+    "kt": 15,
+    "hrrr": 171,
+    "unturned": 171,
+    "gfs": 185,
+    "hrrr_kt": 7.7
+   },
+   {
+    "id": "KDLH",
+    "lon": -92.2,
+    "said": 300,
+    "kt": 8,
+    "hrrr": 289,
+    "unturned": 286,
+    "gfs": 276,
+    "hrrr_kt": 5.9
+   },
+   {
+    "id": "KDTW",
+    "lon": -83.3,
+    "said": 280,
+    "kt": 10,
+    "hrrr": 277,
+    "unturned": 268,
+    "gfs": 281,
+    "hrrr_kt": 6.3
+   },
+   {
+    "id": "KCLE",
+    "lon": -81.9,
+    "said": 270,
+    "kt": 11,
+    "hrrr": 282,
+    "unturned": 272,
+    "gfs": 272,
+    "hrrr_kt": 9.5
+   },
+   {
+    "id": "KPIT",
+    "lon": -80.2,
+    "said": 240,
+    "kt": 12,
+    "hrrr": 240,
+    "unturned": 229,
+    "gfs": 244,
+    "hrrr_kt": 9.9
+   },
+   {
+    "id": "KBUF",
+    "lon": -78.7,
+    "said": 280,
+    "kt": 16,
+    "hrrr": 274,
+    "unturned": 263,
+    "gfs": 277,
+    "hrrr_kt": 10.7
+   },
+   {
+    "id": "KORF",
+    "lon": -76.2,
+    "said": 230,
+    "kt": 13,
+    "hrrr": 226,
+    "unturned": 213,
+    "gfs": 229,
+    "hrrr_kt": 8.9
+   },
+   {
+    "id": "KJFK",
+    "lon": -73.8,
+    "said": 230,
+    "kt": 13,
+    "hrrr": 214,
+    "unturned": 199,
+    "gfs": 222,
+    "hrrr_kt": 6.8
+   },
+   {
+    "id": "KBOS",
+    "lon": -71.0,
+    "said": 230,
+    "kt": 12,
+    "hrrr": 240,
+    "unturned": 224,
+    "gfs": 232,
+    "hrrr_kt": 9.4
+   }
+  ]
+ },
+ "wind_rounding": {
+  "hrrr_592x256": {
+   "step": 0.5,
+   "did_not_fit": 0,
+   "fastest_m_s": 22.4,
+   "no_value_share": 0.264,
+   "direction_p95_degrees": {
+    "2-4 m/s": 5.7,
+    "4-8 m/s": 2.8,
+    "over 8 m/s": 1.4
+   }
+  },
+  "hrrr_1184x512": {
+   "step": 0.5,
+   "did_not_fit": 0,
+   "fastest_m_s": 22.4,
+   "no_value_share": 0.264,
+   "direction_p95_degrees": {
+    "2-4 m/s": 5.7,
+    "4-8 m/s": 2.8,
+    "over 8 m/s": 1.4
+   }
+  },
+  "hrrr_1184x512_quarter": {
+   "step": 0.25,
+   "did_not_fit": 0,
+   "fastest_m_s": 22.4,
+   "no_value_share": 0.264,
+   "direction_p95_degrees": {
+    "2-4 m/s": 2.8,
+    "4-8 m/s": 1.4,
+    "over 8 m/s": 0.7
+   }
+  },
+  "hrrr_2368x1024": {
+   "step": 0.5,
+   "did_not_fit": 0,
+   "fastest_m_s": 23.0,
+   "no_value_share": 0.264,
+   "direction_p95_degrees": {
+    "2-4 m/s": 5.6,
+    "4-8 m/s": 2.8,
+    "over 8 m/s": 1.4
+   }
+  },
+  "gfs_global_1440x721": {
+   "step": 0.5,
+   "did_not_fit": 0,
+   "fastest_m_s": 28.7,
+   "no_value_share": 0.0,
+   "direction_p95_degrees": {
+    "2-4 m/s": 5.4,
+    "4-8 m/s": 2.8,
+    "over 8 m/s": 1.5
+   }
+  },
+  "gfs_us_640x361": {
+   "step": 0.5,
+   "did_not_fit": 0,
+   "fastest_m_s": 27.2,
+   "no_value_share": 0.0,
+   "direction_p95_degrees": {
+    "2-4 m/s": 5.5,
+    "4-8 m/s": 2.7,
+    "over 8 m/s": 1.5
+   }
+  }
+ },
+ "waves_global.0p16": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.global.0p16.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 370142,
+   "PERPW:surface": 440767,
+   "DIRPW:surface": 801701,
+   "SWELL:1 in sequence": 428608,
+   "SWPER:1 in sequence": 506222,
+   "SWDIR:1 in sequence": 850181
+  },
+  "bytes_total": 3397621,
+  "fetch_seconds": 3.5,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 330427 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 330427 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 330427 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 366720 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 366720 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 366720 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(2160 x 406) units 1e-06 input WE:NS output WE:SN res 48 lat 52.500000 to -15.000000 by 0.166667 lon 0.000000 to 359.833376 by 0.166667 #points=876960",
+  "decode_seconds": 0.522,
+  "decode_peak_mb": 23,
+  "native_grid": [
+   2160,
+   406
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.623,
+   "PERPW:surface": 0.623,
+   "DIRPW:surface": 0.623,
+   "SWELL:1 in sequence": 0.582,
+   "SWPER:1 in sequence": 0.582,
+   "SWDIR:1 in sequence": 0.582
+  }
+ },
+ "wave_waters": {
+  "global.0p16": {
+   "Maine": 0.9,
+   "New York": 1.3,
+   "Chesapeake Bay mouth": 1.1,
+   "Chesapeake Bay": null,
+   "Miami": 0.9,
+   "Tampa": 0.4,
+   "Galveston": 1.4,
+   "San Diego": 1.3,
+   "San Francisco": 5.3,
+   "Seattle coast": 5.1,
+   "Puget Sound": null,
+   "Honolulu": 2.0,
+   "San Juan": 0.9,
+   "Guam": 1.1,
+   "American Samoa": null,
+   "Cook Inlet": null,
+   "Gulf of Alaska": null,
+   "Juneau coast": null,
+   "Bering Sea": null,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "global.0p25": {
+   "Maine": 0.9,
+   "New York": 1.2,
+   "Chesapeake Bay mouth": 1.2,
+   "Chesapeake Bay": null,
+   "Miami": 0.9,
+   "Tampa": 0.5,
+   "Galveston": 1.5,
+   "San Diego": 1.3,
+   "San Francisco": 5.0,
+   "Seattle coast": 5.2,
+   "Puget Sound": null,
+   "Honolulu": 2.0,
+   "San Juan": 1.0,
+   "Guam": 1.3,
+   "American Samoa": 2.0,
+   "Cook Inlet": 1.0,
+   "Gulf of Alaska": 2.0,
+   "Juneau coast": 2.8,
+   "Bering Sea": 3.7,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "atlocn.0p16": {
+   "Maine": 0.9,
+   "New York": 1.3,
+   "Chesapeake Bay mouth": 1.1,
+   "Chesapeake Bay": null,
+   "Miami": 0.9,
+   "Tampa": 0.4,
+   "Galveston": 1.4,
+   "San Diego": null,
+   "San Francisco": null,
+   "Seattle coast": null,
+   "Puget Sound": null,
+   "Honolulu": null,
+   "San Juan": 0.9,
+   "Guam": null,
+   "American Samoa": null,
+   "Cook Inlet": null,
+   "Gulf of Alaska": null,
+   "Juneau coast": null,
+   "Bering Sea": null,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "epacif.0p16": {
+   "Maine": null,
+   "New York": null,
+   "Chesapeake Bay mouth": null,
+   "Chesapeake Bay": null,
+   "Miami": null,
+   "Tampa": null,
+   "Galveston": null,
+   "San Diego": null,
+   "San Francisco": null,
+   "Seattle coast": null,
+   "Puget Sound": null,
+   "Honolulu": 2.0,
+   "San Juan": null,
+   "Guam": 1.1,
+   "American Samoa": 1.8,
+   "Cook Inlet": null,
+   "Gulf of Alaska": null,
+   "Juneau coast": null,
+   "Bering Sea": null,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "wcoast.0p16": {
+   "Maine": null,
+   "New York": null,
+   "Chesapeake Bay mouth": null,
+   "Chesapeake Bay": null,
+   "Miami": null,
+   "Tampa": null,
+   "Galveston": null,
+   "San Diego": 1.3,
+   "San Francisco": 5.3,
+   "Seattle coast": 5.1,
+   "Puget Sound": null,
+   "Honolulu": null,
+   "San Juan": null,
+   "Guam": null,
+   "American Samoa": null,
+   "Cook Inlet": null,
+   "Gulf of Alaska": null,
+   "Juneau coast": null,
+   "Bering Sea": null,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "arctic.9km": {
+   "Maine": null,
+   "New York": null,
+   "Chesapeake Bay mouth": null,
+   "Chesapeake Bay": null,
+   "Miami": null,
+   "Tampa": null,
+   "Galveston": null,
+   "San Diego": null,
+   "San Francisco": null,
+   "Seattle coast": null,
+   "Puget Sound": null,
+   "Honolulu": null,
+   "San Juan": null,
+   "Guam": null,
+   "American Samoa": null,
+   "Cook Inlet": 1.0,
+   "Gulf of Alaska": 2.0,
+   "Juneau coast": 2.8,
+   "Bering Sea": 3.8,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  },
+  "gsouth.0p25": {
+   "Maine": null,
+   "New York": null,
+   "Chesapeake Bay mouth": null,
+   "Chesapeake Bay": null,
+   "Miami": null,
+   "Tampa": null,
+   "Galveston": null,
+   "San Diego": null,
+   "San Francisco": null,
+   "Seattle coast": null,
+   "Puget Sound": null,
+   "Honolulu": null,
+   "San Juan": null,
+   "Guam": null,
+   "American Samoa": 2.0,
+   "Cook Inlet": null,
+   "Gulf of Alaska": null,
+   "Juneau coast": null,
+   "Bering Sea": null,
+   "North Slope": null,
+   "Lake Michigan": null,
+   "Lake Erie": null
+  }
+ },
+ "waves_global.0p25": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.global.0p25.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 434068,
+   "PERPW:surface": 526266,
+   "DIRPW:surface": 910458,
+   "SWELL:1 in sequence": 499593,
+   "SWPER:1 in sequence": 587892,
+   "SWDIR:1 in sequence": 960914
+  },
+  "bytes_total": 3919191,
+  "fetch_seconds": 3.42,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 458398 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 458398 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 458528 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 491288 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 491288 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 491288 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(1440 x 721) units 1e-06 input WE:NS output WE:SN res 48 lat 90.000000 to -90.000000 by 0.250000 lon 0.000000 to 359.750016 by 0.250000 #points=1038240",
+  "decode_seconds": 0.585,
+  "decode_peak_mb": 26,
+  "native_grid": [
+   1440,
+   721
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.558,
+   "PERPW:surface": 0.558,
+   "DIRPW:surface": 0.558,
+   "SWELL:1 in sequence": 0.527,
+   "SWPER:1 in sequence": 0.527,
+   "SWDIR:1 in sequence": 0.527
+  }
+ },
+ "waves_atlocn.0p16": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.atlocn.0p16.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 30636,
+   "PERPW:surface": 34270,
+   "DIRPW:surface": 55728,
+   "SWELL:1 in sequence": 32335,
+   "SWPER:1 in sequence": 36122,
+   "SWDIR:1 in sequence": 57028
+  },
+  "bytes_total": 246119,
+  "fetch_seconds": 2.12,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 70212 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 70212 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 70212 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 72339 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 72339 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 72339 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(301 x 331) units 1e-06 input WE:NS output WE:SN res 48 lat 55.000000 to 0.000000 by 0.166667 lon 260.000000 to 310.000000 by 0.166667 #points=99631",
+  "decode_seconds": 0.036,
+  "decode_peak_mb": 8,
+  "native_grid": [
+   301,
+   331
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.295,
+   "PERPW:surface": 0.295,
+   "DIRPW:surface": 0.295,
+   "SWELL:1 in sequence": 0.274,
+   "SWPER:1 in sequence": 0.274,
+   "SWDIR:1 in sequence": 0.274
+  }
+ },
+ "waves_epacif.0p16": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.epacif.0p16.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 24013,
+   "PERPW:surface": 24853,
+   "DIRPW:surface": 30497,
+   "SWELL:1 in sequence": 25115,
+   "SWPER:1 in sequence": 26195,
+   "SWDIR:1 in sequence": 31601
+  },
+  "bytes_total": 162274,
+  "fetch_seconds": 1.94,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146375 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146375 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146375 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146376 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146376 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 146376 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(511 x 301) units 1e-06 input WE:NS output WE:SN res 48 lat 30.000000 to -20.000000 by 0.166667 lon 130.000000 to 215.000000 by 0.166667 #points=153811",
+  "decode_seconds": 0.014,
+  "decode_peak_mb": 8,
+  "native_grid": [
+   511,
+   301
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.048,
+   "PERPW:surface": 0.048,
+   "DIRPW:surface": 0.048,
+   "SWELL:1 in sequence": 0.048,
+   "SWPER:1 in sequence": 0.048,
+   "SWDIR:1 in sequence": 0.048
+  }
+ },
+ "waves_wcoast.0p16": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.wcoast.0p16.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 11441,
+   "PERPW:surface": 11153,
+   "DIRPW:surface": 17056,
+   "SWELL:1 in sequence": 11828,
+   "SWPER:1 in sequence": 11821,
+   "SWDIR:1 in sequence": 18165
+  },
+  "bytes_total": 81464,
+  "fetch_seconds": 1.77,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 25350 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 25350 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 25350 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 27076 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 27076 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 27076 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(241 x 151) units 1e-06 input WE:NS output WE:SN res 48 lat 50.000000 to 25.000000 by 0.166667 lon 210.000000 to 250.000000 by 0.166667 #points=36391",
+  "decode_seconds": 0.014,
+  "decode_peak_mb": 8,
+  "native_grid": [
+   241,
+   151
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.303,
+   "PERPW:surface": 0.303,
+   "DIRPW:surface": 0.303,
+   "SWELL:1 in sequence": 0.256,
+   "SWPER:1 in sequence": 0.256,
+   "SWDIR:1 in sequence": 0.256
+  }
+ },
+ "waves_arctic.9km": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.arctic.9km.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 265409,
+   "PERPW:surface": 294403,
+   "DIRPW:surface": 456764,
+   "SWELL:1 in sequence": 277055,
+   "SWPER:1 in sequence": 302862,
+   "SWDIR:1 in sequence": 444615
+  },
+  "bytes_total": 2041108,
+  "fetch_seconds": 3.11,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 764776 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 764776 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 765372 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 798963 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 798963 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 798963 undef pts"
+  ],
+  "grid": "1:0:grid_template=20:winds(N/S): polar stereographic grid: (1006 x 1006) input WE:SN output WE:SN res 0 North pole lat1 35.349744 lon1 315.000000 latD 70.000000 lonV 0.000000 dx 9000.000000 m dy 9000.000000 m",
+  "decode_seconds": 0.253,
+  "decode_peak_mb": 16,
+  "native_grid": [
+   1006,
+   1006
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.244,
+   "PERPW:surface": 0.244,
+   "DIRPW:surface": 0.244,
+   "SWELL:1 in sequence": 0.211,
+   "SWPER:1 in sequence": 0.211,
+   "SWDIR:1 in sequence": 0.211
+  }
+ },
+ "waves_gsouth.0p25": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.gsouth.0p25.f006.grib2",
+  "bytes_fetched": {
+   "HTSGW:surface": 193277,
+   "PERPW:surface": 243161,
+   "DIRPW:surface": 437367,
+   "SWELL:1 in sequence": 240429,
+   "SWPER:1 in sequence": 282882,
+   "SWDIR:1 in sequence": 477564
+  },
+  "bytes_total": 1874680,
+  "fetch_seconds": 3.12,
+  "messages": [
+   "HTSGW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 100340 undef pts",
+   "PERPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 100340 undef pts",
+   "DIRPW:surface:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 100353 undef pts",
+   "SWELL:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 112490 undef pts",
+   "SWPER:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 112490 undef pts",
+   "SWDIR:1 in sequence:6 hour fcst:packing=Grid point data - JPEG 2000 code stream format,j:code table 5.0=40 Grid point data - JPEG 2000 code stream format:winds(N/S):bitmap 112490 undef pts"
+  ],
+  "grid": "1:0:grid_template=0:winds(N/S): lat-lon grid:(1440 x 277) units 1e-06 input WE:NS output WE:SN res 48 lat -10.500000 to -79.500000 by 0.250000 lon 0.000000 to 359.750016 by 0.250000 #points=398880",
+  "decode_seconds": 0.297,
+  "decode_peak_mb": 16,
+  "native_grid": [
+   1440,
+   277
+  ],
+  "share_with_a_value": {
+   "HTSGW:surface": 0.748,
+   "PERPW:surface": 0.748,
+   "DIRPW:surface": 0.748,
+   "SWELL:1 in sequence": 0.718,
+   "SWPER:1 in sequence": 0.718,
+   "SWDIR:1 in sequence": 0.718
+  }
+ },
+ "wave_direction": {
+  "url": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261221/00/wave/gridded/gfswave.t00z.global.0p25.f006.grib2",
+  "bytes_fetched": {
+   "UGRD:surface": 704020,
+   "VGRD:surface": 697637,
+   "WVDIR:surface": 710860,
+   "WVHGT:surface": 409664
+  },
+  "bytes_total": 2522181,
+  "fetch_seconds": 2.28,
+  "decode_seconds": 0.352,
+  "decode_peak_mb": 24,
+  "native_grid": [
+   1440,
+   721
+  ],
+  "wind_waves_minus_where_the_wind_comes_from": {
+   "n": 72377,
+   "mean": -0.76,
+   "median": -1.36,
+   "mean_abs": 13.63,
+   "p90_abs": 26.92
+  }
+ },
+ "buoys": {
+  "valid": "2026-12-21T06:00:00+00:00",
+  "rows": [
+   {
+    "id": "46042",
+    "at": "05:50",
+    "height_m": 3.9,
+    "period_s": 15.0,
+    "from": 279,
+    "model_height_m": 3.6,
+    "model_period_s": 14.4,
+    "model_dirpw": 298
+   },
+   {
+    "id": "46059",
+    "at": "05:20",
+    "height_m": 6.8,
+    "period_s": 14.0,
+    "from": 321,
+    "model_height_m": 6.3,
+    "model_period_s": 12.6,
+    "model_dirpw": 311
+   },
+   {
+    "id": "46005",
+    "at": "05:50",
+    "height_m": 4.4,
+    "period_s": 12.0,
+    "from": 290,
+    "model_height_m": 4.4,
+    "model_period_s": 12.5,
+    "model_dirpw": 300
+   },
+   {
+    "id": "46089",
+    "at": "05:50",
+    "height_m": 6.7,
+    "period_s": 10.0,
+    "from": 335,
+    "model_height_m": 5.9,
+    "model_period_s": 10.2,
+    "model_dirpw": 288
+   },
+   {
+    "id": "51001",
+    "at": "05:50",
+    "height_m": 2.9,
+    "period_s": 10.0,
+    "from": 62,
+    "model_height_m": 2.5,
+    "model_period_s": 10.3,
+    "model_dirpw": 19
+   },
+   {
+    "id": "51002",
+    "at": "05:50",
+    "height_m": 3.1,
+    "period_s": 8.0,
+    "from": 79,
+    "model_height_m": 2.7,
+    "model_period_s": 9.6,
+    "model_dirpw": 84
+   },
+   {
+    "id": "41010",
+    "at": "05:50",
+    "height_m": 1.9,
+    "period_s": 11.0,
+    "from": 36,
+    "model_height_m": 1.9,
+    "model_period_s": 11.1,
+    "model_dirpw": 65
+   },
+   {
+    "id": "41047",
+    "at": "05:50",
+    "height_m": 3.5,
+    "period_s": 11.0,
+    "from": 338,
+    "model_height_m": 3.1,
+    "model_period_s": 11.1,
+    "model_dirpw": 358
+   },
+   {
+    "id": "44011",
+    "at": "05:50",
+    "height_m": 3.2,
+    "period_s": 7.0,
+    "from": 325,
+    "model_height_m": 3.5,
+    "model_period_s": 7.7,
+    "model_dirpw": 320
+   },
+   {
+    "id": "44025",
+    "at": "06:10",
+    "height_m": 1.4,
+    "period_s": 5.0,
+    "from": 227,
+    "model_height_m": 1.2,
+    "model_period_s": 4.5,
+    "model_dirpw": 229
+   },
+   {
+    "id": "42001",
+    "at": "05:50",
+    "height_m": 0.6,
+    "period_s": 6.0,
+    "from": 72,
+    "model_height_m": 0.7,
+    "model_period_s": 4.9,
+    "model_dirpw": 49
+   },
+   {
+    "id": "42002",
+    "at": "05:50",
+    "height_m": 2.8,
+    "period_s": 8.0,
+    "from": 42,
+    "model_height_m": 2.1,
+    "model_period_s": 7.1,
+    "model_dirpw": 37
+   },
+   {
+    "id": "42036",
+    "at": "05:50",
+    "height_m": 0.5,
+    "period_s": 4.0,
+    "from": 82,
+    "model_height_m": 0.3,
+    "model_period_s": 3.2,
+    "model_dirpw": 68
+   },
+   {
+    "id": "44014",
+    "at": "05:50",
+    "height_m": 1.6,
+    "period_s": 10.0,
+    "from": 61,
+    "model_height_m": 1.5,
+    "model_period_s": 10.3,
+    "model_dirpw": 83
+   },
+   {
+    "id": "41043",
+    "at": "05:50",
+    "height_m": 1.5,
+    "period_s": 11.0,
+    "from": 65,
+    "model_height_m": 1.4,
+    "model_period_s": 9.8,
+    "model_dirpw": 84
+   },
+   {
+    "id": "46047",
+    "at": "05:50",
+    "height_m": 2.9,
+    "period_s": 16.0,
+    "from": 304,
+    "model_height_m": 2.6,
+    "model_period_s": 15.1,
+    "model_dirpw": 300
+   },
+   {
+    "id": "46035",
+    "at": "05:50",
+    "height_m": 5.3,
+    "period_s": 16.0,
+    "from": 244,
+    "model_height_m": 4.6,
+    "model_period_s": 15.1,
+    "model_dirpw": 240
+   }
+  ],
+  "direction": {
+   "n": 17,
+   "mean": -1.71,
+   "median": -4.0,
+   "mean_abs": 16.53,
+   "p90_abs": 34.6
+  },
+  "height_m": {
+   "n": 17,
+   "mean": -0.28,
+   "median": -0.3,
+   "mean_abs": 0.32,
+   "p90_abs": 0.7
+  }
+ },
+ "wave_did_not_fit": {
+  "waves_us_640x361": 0,
+  "swell1_us_640x361": 0,
+  "waves_conus_451x226": 0,
+  "swell1_conus_451x226": 0
+ },
+ "lag_minutes": {
+  "hrrr f00": {
+   "n": 24,
+   "median": 51.4,
+   "min": 50.2,
+   "max": 60.4
+  },
+  "hrrr f01": {
+   "n": 24,
+   "median": 53.5,
+   "min": 52.5,
+   "max": 64.0
+  },
+  "hrrr f02": {
+   "n": 24,
+   "median": 55.3,
+   "min": 53.5,
+   "max": 70.7
+  },
+  "hrrr f18": {
+   "n": 24,
+   "median": 85.1,
+   "min": 73.4,
+   "max": 141.8
+  },
+  "gfs wind f000": {
+   "n": 12,
+   "median": 211.6,
+   "min": 210.8,
+   "max": 214.1
+  },
+  "gfs waves f000": {
+   "n": 12,
+   "median": 211.2,
+   "min": 210.5,
+   "max": 213.0
+  },
+  "gfs wind f006": {
+   "n": 12,
+   "median": 214.5,
+   "min": 210.9,
+   "max": 242.7
+  },
+  "gfs waves f006": {
+   "n": 12,
+   "median": 211.2,
+   "min": 210.4,
+   "max": 213.6
+  },
+  "gfs wind f012": {
+   "n": 12,
+   "median": 216.5,
+   "min": 213.5,
+   "max": 228.9
+  },
+  "gfs waves f012": {
+   "n": 12,
+   "median": 212.2,
+   "min": 210.5,
+   "max": 215.3
+  },
+  "gfs wind f048": {
+   "n": 12,
+   "median": 226.7,
+   "min": 223.2,
+   "max": 241.1
+  },
+  "gfs waves f048": {
+   "n": 12,
+   "median": 221.8,
+   "min": 219.3,
+   "max": 233.7
+  },
+  "gfs wind f120": {
+   "n": 12,
+   "median": 244.1,
+   "min": 241.7,
+   "max": 246.3
+  },
+  "gfs waves f120": {
+   "n": 12,
+   "median": 240.9,
+   "min": 237.9,
+   "max": 242.7
+  },
+  "mrms": {
+   "n": 120,
+   "median": 1.2,
+   "min": 0.9,
+   "max": 1.9
+  },
+  "mrms between two files": {
+   "n": 119,
+   "median": 2.0,
+   "min": 1.6,
+   "max": 2.8
+  }
+ }
+}
