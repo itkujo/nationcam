@@ -174,12 +174,47 @@ Changing cameras needs `write:cameras`:
   absent when not set. In an edit each is replaced whole, and `null` clears it.
   This is the rule for any optional object in v1: left out means leave alone,
   `null` means clear.
+- **Coordinates from the address.** When a create or an edit gives an `address`
+  and no `coordinates`, and none are stored, the API looks the address up and
+  stores its position. Coordinates given or already stored always stand; an
+  address never replaces them. The lookup is best effort: when it is not set
+  up, fails, or does not find exactly that address, the location is saved
+  without coordinates. The answer shows what was stored. In an edit,
+  `coordinates: null` clears stored coordinates; with none stored it is the
+  same as leaving them out. Staff create and edit follow the same rule.
 - A location with cameras cannot be deleted (409).
 - Review, visibility, branding, the weather-station ids and moving a location
   to another account are staff operations (below).
 - `project_end_date` (`YYYY-MM-DD`, absent when not set) is the day the project
   at the location ends. An account reads it; only staff set it (see "Plans and
   photo retention").
+
+### Address lookup
+
+| Operation | Path | Scope |
+| --- | --- | --- |
+| Suggest addresses (`suggest-addresses`) | `POST /addresses/suggest` | `write:locations` |
+| Resolve a suggestion (`resolve-address`) | `POST /addresses/resolve` | `write:locations` |
+| The address at coordinates (`find-address-at`) | `POST /addresses/reverse` | `write:locations` |
+
+- Sign-ins and account tokens; the website's credential is refused. They are
+  `POST` though they change nothing, so that what someone types or where they
+  are is never in a URL.
+- `suggest-addresses` takes `{text, session_token}` and answers
+  `{data: [{id, text}]}`, at most five, best first. `resolve-address` takes
+  `{id, session_token}` and answers `{address, coordinates}`.
+  `find-address-at` takes `{coordinates}` and answers `{address}`.
+- `session_token` is an id the caller makes for one search (a UUID v4): the
+  same for every suggestion call while someone types and for the resolve that
+  ends it, then a new one.
+- 503 `unavailable` when the server has no lookup service, 502
+  `upstream_failed` when it gives no answer (its own text is never passed on),
+  404 when there is nothing: an unknown id, no address at that position.
+- An allowance of their own, on top of the credential's rate limit: 60 lookups
+  a minute and 1000 a day for each credential, then 429. The lookup on a save
+  counts too, and past the allowance it is skipped.
+- Suggestions come from Google, which requires the words "Google Maps" beside
+  them wherever they are shown.
 
 ## Catalogue
 
@@ -1483,6 +1518,7 @@ A token's scopes can never exceed what its creator could do.
   `x-session-uncounted: true`. In the code this is the operation's
   `Metadata` (`session_uncounted`, read by the rate-limit step), not a path
   match; a new image operation opts in the same way.
+- Address lookups are also counted on their own: see "Address lookup".
 - The payment provider's webhook has no credential to count by: it allows 600
   signed events a minute in all, and a request whose signature fails is
   refused before it is counted. `start-account-checkout` (10 a day) and

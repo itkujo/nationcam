@@ -250,6 +250,10 @@ WEATHER_RECORDER_SOURCES=open-meteo,nws,goes-glm   # which sources it may use
 NWS_USER_AGENT_CONTACT=         # who the recorder says it is to api.weather.gov; default nationcam.com.
                                 # A site or a shared mailbox, never a person's own address
 
+# Optional — address lookup (DAN-635, see "Address lookup"), api only, read at runtime
+GOOGLE_MAPS_KEY=                # a server key: Places API (New) + Geocoding API, restricted to those and to the
+                                # server's IP. Never sent to a browser. Unset: /api/v1/addresses/* answer 503
+
 # Signed HLS URLs (DAN-242) — set it in production
 HLS_SIGNING_KEY=<32+ random chars — HMAC key for /api/hls tokens and signed URLs>
                                 # unset: random per-process key + one WARN line; streams play,
@@ -399,6 +403,7 @@ new-nationcam/                        # Repo root
         sync.go                       # Reconciler: event / re-read → lock → fetch → Apply → ledger → streams
         fake.go                       # In-memory Provider for tests
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
+      places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
         model.go                      # Reading, sources, kinds, gap reasons, Precedence, EffectiveSources (the licence rule)
         link.go                       # Link: a photo's time → the stored conditions of where the camera stood (pure); LocalInstant
@@ -855,6 +860,27 @@ v1's `camera`/`location` shapes become them.
   `/admin` for NationCam admins and the "How review works" note.
   `components/owner/ownerUi.tsx` holds the shared `StatusPill`/`RolePill`/
   `ReviewNote`.
+- **Where a location is** (DAN-635): `components/LocationFields.tsx` is the
+  address line, the "Find my location" button and the two coordinate fields
+  of every location form: owner add and edit (`MyLocationsPanel`, so
+  `/dashboard/start` too) and staff add and edit (`SublocationsPanel`). It
+  wraps the API's address lookup (see "Address lookup") through
+  `suggestAddresses`, `resolveAddress` and `fetchAddressAt`; the browser
+  never talks to Google. The rules are pure in `lib/locationLookup.ts` (unit
+  tested):
+  - **Coordinates win.** An address pick fills them only when both are blank
+    (`pickPatch`); it never replaces one. "Find my location"
+    (`navigator.geolocation`) is an explicit request, so it does replace
+    them, and then asks the API for the address when that is blank; a
+    refusal, timeout or unsupported browser says so and changes nothing. A
+    fix rougher than 200 m says how rough it is.
+  - Answers are applied against what the form says when they **arrive**, so
+    a late one never overwrites something typed since.
+  - Typing is debounced (`TYPING_SETTLE_MS`, 250 ms, from 3 letters). One
+    session token (a UUID) covers the typing up to a pick. A 503 (no lookup
+    on the server) or 404 (an older API) stops the asking for that form, and
+    the address is a plain field. Suggestions keep the "Google Maps" line
+    under them: Google requires it off a map.
 - **Members and invites** (`MembersPanel.tsx`, admins of that account, or a
   NationCam admin): the list from `GET /accounts/{id}/members` shows each
   member by Logto `sub` only (names would need the Logto management
@@ -2855,6 +2881,47 @@ was down, a source failed), from the two upstreams that keep a past.
   `apiv1/weather_backfill_test.go` (validation, 404/409/429/503, staff only,
   no error text in a 500), `cmd/server/weather_test.go` (no key, no
   Open-Meteo), `sql/gapfill_test.go` (`TEST_DATABASE_URL`).
+### Address lookup
+
+DAN-635. The API looks addresses up; the web app's location forms, an account
+token and the AI connector all use the same three operations
+(`apiv1/addresses.go`, tag Locations, scope `write:locations`, never the
+website's credential): `suggest-addresses`, `resolve-address`,
+`find-address-at`, all `POST` under `/v1/addresses/` so that what a person
+types or where they stand is in no URL and no request log. The contract is
+`docs/api-v1-conventions.md`, "Address lookup".
+
+- **The seam** is `places.Provider` (`internal/places`), shaped like
+  `billing.Provider`: `google.go` is the only file that knows Google (Places
+  API (New) and the Geocoding API), with its own `http.Client` (6 s, no
+  redirects) and two fixed hosts no setting reaches; `fake.go` is for tests.
+  `Deps.Places` nil is "not set up": 503, one info line at boot.
+- **The key** (`GOOGLE_MAPS_KEY`, api only, runtime) is in no log, error or
+  response. The geocoder takes it in the URL, so `send` strips the address
+  from every transport error, and `GoogleError` carries Google's status words
+  and never its message. Nothing is cached.
+- **`fillCoordinates` is the one rule** for coordinates the API sets by
+  itself, called by all four writes (`create-account-location`,
+  `update-location`, `create-location`, `update-location-as-staff`): the
+  request has an address, gives no coordinates, and none are stored → the
+  address is looked up (4 s at most) and its position stored. Coordinates
+  given or stored always stand; clearing stored ones with `null` is honoured
+  in that call. A lookup that is off, over the allowance, slow, failing or
+  finds nothing never fails the save. `Locate` takes only a whole match
+  smaller than a state: a wrong position would put another place's weather on
+  the site's record. The unversioned routes do not do it.
+- **Allowance**: 60 a minute and 1000 a day per credential
+  (`AddressLookupsPerMinute`, `AddressLookupsPerDay`), the fill included, on
+  top of the ordinary limit; each lookup is billed by Google.
+- **Google's terms** limit how long content from it may be stored
+  (coordinates: 30 days; place ids: no limit). Saved locations keep them.
+  Place ids are not stored. Whether that use is covered is the owner's call.
+- **Tests**: `internal/places/google_test.go` (`httptest`, hand-written
+  payloads from the documented shapes; nothing private in an error; no
+  redirect), `apiv1/addresses_test.go` (who may ask, 503, 502, 429, the fill
+  rule through all four writes, the spec), `lib/locationLookup.test.ts` and
+  `lib/api.test.ts` in `web-next`.
+
 ### Still source (cameras on an outside stream)
 
 A camera that is not on our streaming server (an outside HLS stream, such as a

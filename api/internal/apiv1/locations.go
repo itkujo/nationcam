@@ -376,6 +376,7 @@ func registerLocations(api huma.API, d Deps) {
 		Summary:       "Add a location",
 		DefaultStatus: http.StatusCreated,
 		Description: "Adds a location to the account. A public location is `pending`: it is not shown publicly until NationCam has reviewed it. Cameras can be added to it straight away. " +
+			addressRule +
 			"On an account that pays for private cameras a location is `private` unless `visibility: public` is sent, and a private one is `approved` at once with no review: only the account's members see it, it is on no public page, and only NationCam staff can make it public. " +
 			"`visibility: private` on any other account answers 403. An account that has not been paid for yet, or is frozen for non-payment, cannot add a location (403).",
 		Tags:     tags,
@@ -416,6 +417,7 @@ func registerLocations(api huma.API, d Deps) {
 		if c := in.Body.Coordinates; c != nil {
 			arg.Lat, arg.Lng = pgFloat(&c.Lat), pgFloat(&c.Lng)
 		}
+		d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
 		id, err := store.CreateOwnerSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {
 			return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")
@@ -438,6 +440,7 @@ func registerLocations(api huma.API, d Deps) {
 		Path:        "/locations/{location_id}",
 		Summary:     "Edit a location",
 		Description: "Changes the fields given; a field left out is left alone. `coordinates` and `host` are each replaced whole, and null clears them. " +
+			addressRule +
 			"The status, the visibility and the account are not changed here.",
 		Tags:     tags,
 		Security: requires(scopeWriteLocations),
@@ -483,6 +486,9 @@ func registerLocations(api huma.API, d Deps) {
 			if arg.HostName, arg.HostUrl, arg.HostSince, err = hostColumns(ctx, h); err != nil {
 				return nil, err
 			}
+		}
+		if b.Address != nil && !row.Lat.Valid && !row.Lng.Valid {
+			d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
 		}
 		err = store.UpdateOwnerSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {

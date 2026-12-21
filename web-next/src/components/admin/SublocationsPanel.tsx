@@ -35,6 +35,7 @@ import {
   useAutoHide,
   useBranding,
 } from '@/components/dashboardUi'
+import LocationFields from '@/components/LocationFields'
 import {
   createSublocation,
   deleteSublocation,
@@ -109,22 +110,7 @@ function HostFields({
       <p className="mb-0 text-xs font-semibold tracking-wide text-subtext0 uppercase">
         Host &amp; visit
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField
-          label="Latitude"
-          type="number"
-          value={host.lat}
-          onChange={(v) => update({ lat: v })}
-          placeholder="29.277 (unlocks the weather panel)"
-        />
-        <FormField
-          label="Longitude"
-          type="number"
-          value={host.lng}
-          onChange={(v) => update({ lng: v })}
-          placeholder="-89.354"
-        />
-      </div>
+      <LocationFields value={host} onChange={update} />
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField
           label="Host name"
@@ -146,12 +132,6 @@ function HostFields({
           onChange={(v) => update({ host_since: v })}
         />
       </div>
-      <FormField
-        label="Address"
-        value={host.address}
-        onChange={(v) => update({ address: v })}
-        placeholder="237 Sports Marina Rd, Venice, LA 70091"
-      />
     </div>
   )
 }

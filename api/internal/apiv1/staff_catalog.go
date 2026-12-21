@@ -414,7 +414,7 @@ func registerStaffCatalog(api huma.API, d Deps) {
 		})
 
 	createLoc := staffOp("create-location", http.MethodPost, "/staff/locations", "Add a location NationCam runs itself",
-		"Adds a location that belongs to no account and is `approved` straight away, with its branding, host and weather-station settings.")
+		"Adds a location that belongs to no account and is `approved` straight away, with its branding, host and weather-station settings. "+strings.TrimSpace(addressRule))
 	createLoc.DefaultStatus = http.StatusCreated
 	huma.Register(api, createLoc, func(ctx context.Context, in *createStaffLocationInput) (*createStaffLocationOutput, error) {
 		b := in.Body
@@ -441,6 +441,7 @@ func registerStaffCatalog(api huma.API, d Deps) {
 		if c := b.Coordinates; c != nil {
 			arg.Lat, arg.Lng = pgFloat(&c.Lat), pgFloat(&c.Lng)
 		}
+		d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
 		created, err := store.CreateSublocation(ctx, arg)
 		if isForeignKeyViolation(err) {
 			return nil, invalid(ctx, "body.state_id", "is not a state; see the states list")
@@ -458,6 +459,7 @@ func registerStaffCatalog(api huma.API, d Deps) {
 
 	huma.Register(api, staffOp("update-location-as-staff", http.MethodPatch, "/staff/locations/{location_id}", "Edit any field of a location",
 		"Changes the fields given; a field left out is left alone. `coordinates`, `host` and `branding` are each replaced whole, and null clears them. "+
+			addressRule+
 			"Unlike the account's own edit this reaches the editorial copy, the branding, the weather-station settings and `project_end_date` (the day the project here ends, which decides how long photos are kept on a plan that counts from it). "+
 			"A date that would keep photos for less time than now is refused with 422 unless `confirm_shorter_retention` is true. The account's webhooks get `location.updated`."),
 		func(ctx context.Context, in *updateStaffLocationInput) (*staffLocationOutput, error) {
@@ -549,6 +551,9 @@ func registerStaffCatalog(api huma.API, d Deps) {
 			}
 			if b.USGSSiteID != nil {
 				arg.UsgsSiteID = pgText(strings.TrimSpace(*b.USGSSiteID))
+			}
+			if b.Address != nil && !row.Lat.Valid && !row.Lng.Valid {
+				d.fillCoordinates(ctx, arg.Address, &arg.Lat, &arg.Lng)
 			}
 			err = store.UpdateSublocation(ctx, arg)
 			if isForeignKeyViolation(err) {

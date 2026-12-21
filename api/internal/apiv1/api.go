@@ -20,6 +20,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/archive"
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
+	"github.com/brandon-relentnet/nationcam/api/internal/places"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
 	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
 )
@@ -48,6 +49,10 @@ type Deps struct {
 	// Streams starts, stops and removes camera streams. nil when there is no
 	// streaming server.
 	Streams Streams
+
+	// Places looks addresses up (DAN-635). nil when GOOGLE_MAPS_KEY is not
+	// set: the address operations answer 503 and nothing is filled in.
+	Places places.Provider
 
 	// Limits bounds how many cameras an account may hold and add.
 	Limits Limits
@@ -214,7 +219,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	cfg.Tags = []*huma.Tag{
 		{Name: "Credential", Description: "Check what a token or session is."},
 		{Name: "Cameras", Description: "An account's cameras: list, read, add, edit, pause, resume, delete, and whether each is sending video."},
-		{Name: "Locations", Description: "The places cameras are grouped under, and the states they are in."},
+		{Name: "Locations", Description: "The places cameras are grouped under, the states they are in, and looking up the address or position of a place."},
 		{Name: "Archive", Description: "Stills: the latest frame of a camera and the frames kept from earlier."},
 		{Name: "Site conditions", Description: "Weather, satellite-detected lightning and National Weather Service alerts at an account's own locations, private ones included, by location id. The lightning data is informational only: not a certified safety system."},
 		{Name: "Accounts", Description: "The accounts a credential can reach, and the plans an account can be on."},
@@ -247,6 +252,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerCameras(api, d)
 	registerCameraWrites(api, d)
 	registerLocations(api, d)
+	registerAddresses(api, d)
 	registerMembers(api, d)
 	registerPlans(api)
 	registerArchive(api, d)

@@ -17,6 +17,7 @@ import {
   staggerStyle,
   useAutoHide,
 } from '@/components/dashboardUi'
+import LocationFields from '@/components/LocationFields'
 import {
   ReviewNote,
   StatusPill,
@@ -35,8 +36,8 @@ import { useAuth } from '@/hooks/useAuth'
    one account's sublocations, any status; the dashboard
    fetches and filters them. Viewers get a read-only
    list. Add form: name, state,
-   description, address, optional coordinates, host
-   name/url. Delete only while it has no cameras (the
+   description, address and coordinates (LocationFields),
+   host name/url. Delete only while it has no cameras (the
    API 409s otherwise; the message surfaces inline).
    On a paying account (`paying`, DAN-627) the add form
    also asks who can see the place: private (the default
@@ -262,28 +263,7 @@ export default function MyLocationsPanel({
                 onChange={(v) => update({ description: v })}
                 placeholder="Optional"
               />
-              <FormField
-                label="Address"
-                value={form.address}
-                onChange={(v) => update({ address: v })}
-                placeholder="Optional"
-              />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  label="Latitude (optional)"
-                  type="number"
-                  value={form.lat}
-                  onChange={(v) => update({ lat: v })}
-                  placeholder="29.277"
-                />
-                <FormField
-                  label="Longitude (optional)"
-                  type="number"
-                  value={form.lng}
-                  onChange={(v) => update({ lng: v })}
-                  placeholder="-89.354"
-                />
-              </div>
+              <LocationFields value={form} onChange={update} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   label="Host name (optional)"
@@ -551,28 +531,7 @@ function EditLocationModal({
           onChange={(v) => update({ description: v })}
           placeholder="Optional"
         />
-        <FormField
-          label="Address"
-          value={form.address}
-          onChange={(v) => update({ address: v })}
-          placeholder="Optional"
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField
-            label="Latitude (optional)"
-            type="number"
-            value={form.lat}
-            onChange={(v) => update({ lat: v })}
-            placeholder="29.277"
-          />
-          <FormField
-            label="Longitude (optional)"
-            type="number"
-            value={form.lng}
-            onChange={(v) => update({ lng: v })}
-            placeholder="-89.354"
-          />
-        </div>
+        <LocationFields value={form} onChange={update} />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label="Host name (optional)"
