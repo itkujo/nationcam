@@ -42,7 +42,7 @@ echo "ok   both started; the agent's health check passes"
 # network, and ffmpeg from the agent's image to feed it.
 mediamtx=$("${stack[@]}" config --images | grep mediamtx)
 docker run -d --name nc-check-camera --network nc-check_streaming "$mediamtx" >/dev/null
-for _ in $(seq 20); do docker logs nc-check-camera 2>&1 | grep -q 'RTSP.*listener opened' && break; sleep 0.5; done
+for _ in $(seq 20); do docker logs nc-check-camera 2>&1 | grep -c 'RTSP. started' >/dev/null && break; sleep 0.5; done
 docker run -d --name nc-check-push --network nc-check_streaming --entrypoint ffmpeg "$AGENT_IMAGE" -v error \
   -re -f lavfi -i testsrc2=size=1280x720:rate=25 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 \
   -f rtsp -rtsp_transport tcp rtsp://nc-check-camera:8554/cam >/dev/null

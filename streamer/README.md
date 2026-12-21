@@ -68,8 +68,8 @@ AllowedIPs = 10.77.0.2/32
 PersistentKeepalive = 25
 ```
 
-Then on both, now and at every start: `systemctl enable --now wg-quick@wg0`.
-Check from the Coolify host: `ping -c 3 10.77.0.2`.
+Then on both, `chmod 600 /etc/wireguard/wg0.conf`, and start it, now and at
+every boot: `systemctl enable --now wg-quick@wg0`. Check from the Coolify host: `ping -c 3 10.77.0.2`.
 
 **On the streaming host only**, make Docker wait for the tunnel, because the
 agent cannot listen on an address that is not there yet:
