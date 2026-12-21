@@ -2741,8 +2741,8 @@ default. Not a measurement: the page must always say model or forecast.
   the newest run that has it (`steps` in `source.go`), so HRRR's hour-ahead field
   and not the hour-old hour 0. Past the limit the model is left out of the
   answer: an old picture is never served as current.
-- **One fetch**: the `.idx` beside the file, then one byte range with U, V and gust
-  (HRRR about 6 MB, GFS 2.5 MB). It looks only when something better is due, at
+- **One fetch**: the `.idx` beside the file, then the bytes of U, V and gust
+  alone (HRRR about 6 MB together, GFS 2.5 MB). It looks only when something better is due, at
   most every 2 minutes; one thing at a time per model; 60 s a request, 3 minutes
   a step, sizes capped, no redirects; after a failure 2 minutes, doubling to an
   hour. The last good picture stays.
