@@ -2588,7 +2588,7 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
   square degree, at least 200 miles past it, clipped to the mosaic: the same for
   every site in the cell. A frame is one NOAA request (`Service.MapPicture`, the
   same service, limits, cache and "only listed times" rule as above, keys
-  `radar:cell:dbz:…`). The map cannot be panned past it (`maxBounds`), so
+  `dbz:radar:cell:…`). The map cannot be panned past it (`maxBounds`), so
   moving about asks nothing more of NOAA, or of us but map tiles.
 - **A frame is numbers, not a picture**: a grey PNG, 100 pixels a degree, where 0
   is no echo and v is `-32 + v * 0.5` dBZ. NOAA's layer has no numbers behind
