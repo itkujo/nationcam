@@ -34,7 +34,7 @@ RUN ldconfig && ldd /usr/local/bin/wgrib2 && ! ldd /usr/local/bin/wgrib2 | grep 
 # The trial's own measuring script on top.
 FROM wgrib2 AS trial
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates python3 python3-numpy python3-pil python3-brotli \
+      ca-certificates time python3 python3-numpy python3-pil python3-brotli \
  && rm -rf /var/lib/apt/lists/*
 COPY trial.py /trial.py
 USER nobody

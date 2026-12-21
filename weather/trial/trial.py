@@ -95,14 +95,16 @@ def listing(bucket, prefix):
 
 def wgrib2(*args, ok=(0,)):
     """Runs it; returns (what it printed, seconds, peak memory in MB)."""
+    # GNU time starts it, so that the memory measured is wgrib2's and not this script's.
+    memory = os.path.join(WORK, 'memory')
     started = time.time()
-    p = subprocess.Popen(['wgrib2', *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    text = p.stdout.read()
-    _, status, usage = os.wait4(p.pid, 0)
-    p.returncode = os.waitstatus_to_exitcode(status)
+    p = subprocess.run(['/usr/bin/time', '-q', '-f', '%M', '-o', memory, 'wgrib2', *map(str, args)],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    seconds = round(time.time() - started, 3)
     if p.returncode not in ok:
-        raise RuntimeError(f'wgrib2 {args} answered {p.returncode}: {text[-2000:]}')
-    return text, round(time.time() - started, 3), round(usage.ru_maxrss / 1024)
+        raise RuntimeError(f'wgrib2 {args} answered {p.returncode}: {p.stdout[-2000:]}')
+    with open(memory) as f:
+        return p.stdout, seconds, round(int(f.read()) / 1024)
 
 
 RAW = ['-no_header', '-little_endian']
@@ -374,7 +376,7 @@ def waves(run):
         # Ask wgrib2 itself for the nearest value at each place, whatever the grid.
         points = [a for la, lo in WATERS.values() for a in ('-lon', lo, la)]
         text, _, _ = wgrib2(path, '-d', '1', *points)
-        got = [tuple(map(float, p)) for p in re.findall(r'lon=([-\d.]+),lat=([-\d.]+),val=([-\d.e+]+)', text)]
+        got = [tuple(map(float, p)) for p in re.findall(r'lon=([-\d.]+),lat=([-\d.]+),val=(-?[\d.]+(?:e[-+]\d+)?)', text)]
         assert len(got) == len(WATERS), text
         note('wave_waters', **{name: {
             place: round(v, 1) if abs(gla - la) < 0.3 and abs(turn(glo, lo)) < 0.6 and v < UNDEFINED else None
