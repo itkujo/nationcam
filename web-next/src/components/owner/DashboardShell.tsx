@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowUpRight,
+  Building,
   Building2,
   Cctv,
   ChevronsUpDown,
@@ -49,7 +50,8 @@ const ICONS: Record<DashboardNavId, LucideIcon> = {
   tokens: KeyRound,
   billing: Receipt,
   'add-camera': Plus,
-  'new-company': Building2,
+  accounts: Building2,
+  'new-company': Building,
   staff: Shield,
 }
 
@@ -100,26 +102,40 @@ function AccountBlock({
   return (
     <div className="border-b border-border px-3 py-3">
       {accounts.length > 1 && account ? (
-        <label className="relative block">
-          <span className="sr-only">Account</span>
-          <select
-            value={account.account_id}
-            onChange={(e) => onAccount(Number(e.target.value))}
-            data-testid="account-switcher"
-            className="h-10 w-full cursor-pointer appearance-none truncate rounded-[2px] border border-border-input bg-surface0 pr-8 pl-3 text-sm font-semibold text-text transition-colors duration-150 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+        <>
+          <label className="relative block">
+            <span className="mono-label mb-1.5 flex items-center justify-between px-1">
+              <span>Viewing account</span>
+              <span data-testid="other-accounts">
+                {accounts.length - 1} other
+                {accounts.length - 1 === 1 ? '' : 's'}
+              </span>
+            </span>
+            <select
+              value={account.account_id}
+              onChange={(e) => onAccount(Number(e.target.value))}
+              data-testid="account-switcher"
+              className="h-10 w-full cursor-pointer appearance-none truncate rounded-[2px] border border-border-input bg-surface0 pr-8 pl-3 text-sm font-semibold text-text transition-colors duration-150 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {accounts.map((a) => (
+                <option key={a.account_id} value={a.account_id}>
+                  {accountName(a)}
+                </option>
+              ))}
+            </select>
+            <ChevronsUpDown
+              size={14}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-subtext1"
+            />
+          </label>
+          <Link
+            to="/dashboard/accounts"
+            className="mt-1.5 inline-block px-1 text-xs text-subtext1 underline-offset-2 hover:text-text hover:underline"
           >
-            {accounts.map((a) => (
-              <option key={a.account_id} value={a.account_id}>
-                {accountName(a)}
-              </option>
-            ))}
-          </select>
-          <ChevronsUpDown
-            size={14}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-subtext1"
-          />
-        </label>
+            See all your accounts
+          </Link>
+        </>
       ) : (
         <p className="mb-0 flex h-10 items-center truncate px-1 text-sm font-semibold text-text">
           {name}
@@ -155,7 +171,11 @@ function SidebarBody({
   /** Set in the drawer: shows a close button in the header. */
   onClose?: () => void
 }) {
-  const groups = dashboardNav({ account, isStaff })
+  const groups = dashboardNav({
+    account,
+    isStaff,
+    accountCount: accounts.length,
+  })
   const counts: Partial<Record<DashboardNavId, number>> = {
     cameras: shown.cameras,
     locations: shown.sites,
@@ -211,6 +231,16 @@ function SidebarBody({
           to="/dashboard/billing/$accountId"
           params={{ accountId: String(account.account_id) }}
           className={rowClass(false)}
+        >
+          {inner(false)}
+        </Link>
+      )
+    if (id === 'accounts')
+      return (
+        <Link
+          to="/dashboard/accounts"
+          className={rowClass(false)}
+          data-testid="all-accounts-link"
         >
           {inner(false)}
         </Link>

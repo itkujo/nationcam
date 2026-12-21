@@ -845,7 +845,15 @@ v1's `camera`/`location` shapes become them.
   chosen in the switcher in this browser (`nationcam.dashboard.account`, saved
   by `saveDashboardAccount`, every access in try/catch); else the first
   account that has cameras; else the first with locations; else the first
-  (personal first). The switcher and view links always put the account in
+  (personal first), all from the counts `GET /accounts` carries on each
+  account. An account with no cameras while another holds some shows a
+  "Your cameras are in X" card with an Open button at the top of Overview
+  (`camerasElsewhere`, `CamerasElsewhere`). The sidebar switcher is labelled
+  "Viewing account" with the count of other accounts and a "See all your
+  accounts" link; `/dashboard/accounts` (`routes/dashboard_.accounts.tsx`,
+  `ssr:false`, underscore pattern, also in Shortcuts when the caller has more
+  than one) shows one card per account (name, role, cameras and sites, plan,
+  billing state, Open). The switcher and view links always put the account in
   the address. **Rename**: the section header has a "Rename" button for an
   admin of a company account (`RenameAccountDialog` → `renameMyAccount`, `PATCH
   /v1/accounts/{id}`); only the name, and the API's message shows on failure. A brand-new user with no account yet gets an empty

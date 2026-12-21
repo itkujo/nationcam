@@ -53,8 +53,8 @@ type Account struct {
 	Personal      bool   `json:"personal" doc:"A person's own account, made for them the first time they add a location"`
 	Role          string `json:"role,omitempty" enum:"admin,viewer" doc:"The signed-in person's role in it; absent for a token and for staff who are not members"`
 	AllCameras    bool   `json:"all_cameras" doc:"Whether the caller sees every camera of the account; false only for a restricted viewer"`
-	LocationCount int32  `json:"location_count"`
-	CameraCount   int32  `json:"camera_count"`
+	LocationCount int32  `json:"location_count" doc:"Locations the account holds, in any status. One list answers this for every account, so an interface can show all of a person's accounts at once"`
+	CameraCount   int32  `json:"camera_count" doc:"Cameras the account holds, in any status (a restricted viewer is still told the account's total here; the camera list is what they may open)"`
 	// Limits are plans.Creating's answer for the account.
 	Limits *AccountLimits `json:"limits,omitempty" doc:"How many cameras the account may hold and add: the number its plan covers when it is billed for a number of cameras, otherwise the fixed limit. Absent when it has no bound"`
 	Plan   *AccountPlan   `json:"plan,omitempty" doc:"The plan the account is on and what it gives; absent with no plan. Only NationCam staff change it"`

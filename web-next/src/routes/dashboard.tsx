@@ -8,6 +8,7 @@ import { fetchMe, fetchMySublocations, fetchMyVideos } from '@/lib/api'
 import {
   accountFromSearch,
   accountName,
+  camerasElsewhere,
   dashboardPhase,
   identityKey,
   leaveTargetFor,
@@ -143,15 +144,7 @@ function DashboardContent({ userName }: { userName: string | null }) {
   }, [])
 
   const sorted = sortAccounts(accounts)
-  const account = pickAccount(sorted, search.account, {
-    remembered: loadDashboardAccount(),
-    withCameras: new Set(
-      videos.flatMap((v) => (v.account_id ? [v.account_id] : [])),
-    ),
-    withLocations: new Set(
-      locations.flatMap((l) => (l.account_id ? [l.account_id] : [])),
-    ),
-  })
+  const account = pickAccount(sorted, search.account, loadDashboardAccount())
   const view = viewFor(account, viewFromSearch(search.view))
   // Back/Forward or the switcher showing another account drops the confirm.
   const leaving = leaveTargetFor(leaveTarget, account)
@@ -258,6 +251,11 @@ function DashboardContent({ userName }: { userName: string | null }) {
         loadError={loadError}
         onChanged={loadAll}
         openCreate={openCreate}
+        elsewhere={camerasElsewhere(sorted, account)}
+        onOpenAccount={(id) => {
+          saveDashboardAccount(id)
+          go('overview', id)
+        }}
       />
 
       {leaving !== null && me?.user_id && (

@@ -28,7 +28,12 @@ import { removeAccountMember, renameMyAccount } from '@/lib/api'
 import { formatDay, retentionShort } from '@/lib/plans'
 import { isBilled } from '@/lib/billing'
 import { isPayingAccount, isUnpaidAccount } from '@/lib/onboarding'
-import { accountName, administers, overviewFigures } from '@/lib/dashboardNav'
+import {
+  accountCard,
+  accountName,
+  administers,
+  overviewFigures,
+} from '@/lib/dashboardNav'
 import { useAuth } from '@/hooks/useAuth'
 
 /* ════════════════════════════════════════════════
@@ -60,6 +65,8 @@ export default function AccountSection({
   loadError,
   onChanged,
   openCreate,
+  elsewhere = [],
+  onOpenAccount,
 }: {
   account: MyAccount | null
   view: DashboardView
@@ -76,6 +83,10 @@ export default function AccountSection({
   loadError: string | null
   /** Re-fetch accounts, cameras and locations after a write. */
   onChanged: () => Promise<void>
+  /** Other accounts that hold cameras, when this one holds none
+   *  (`camerasElsewhere`). */
+  elsewhere?: Array<MyAccount>
+  onOpenAccount?: (id: number) => void
   /** Bumped by the "Add camera" shortcut. */
   openCreate: number
 }) {
@@ -261,6 +272,9 @@ export default function AccountSection({
   return (
     <section aria-label={`${name} account`}>
       {header}
+      {view === 'overview' && elsewhere.length > 0 && onOpenAccount && (
+        <CamerasElsewhere accounts={elsewhere} onOpen={onOpenAccount} />
+      )}
       {body}
       {renaming && account !== null && (
         <RenameAccountDialog
@@ -599,6 +613,44 @@ function HowReviewWorks() {
         people can see them. A rejected item shows the reviewer's note so you
         know what to change.
       </p>
+    </div>
+  )
+}
+
+/* ──── Your cameras are in another account ──── */
+
+export function CamerasElsewhere({
+  accounts,
+  onOpen,
+}: {
+  accounts: Array<MyAccount>
+  onOpen: (id: number) => void
+}) {
+  return (
+    <div
+      data-testid="cameras-elsewhere"
+      className="mb-8 space-y-2 rounded-md border border-accent/40 bg-accent/10 p-4"
+    >
+      {accounts.map((a) => {
+        const c = accountCard(a)
+        return (
+          <div
+            key={a.account_id}
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
+            <p className="mb-0 text-sm text-text">
+              <span className="font-semibold">
+                Your cameras are in {c.name}
+              </span>{' '}
+              <span className="text-subtext1">({c.counts})</span>
+            </p>
+            <Button size="sm" onClick={() => onOpen(a.account_id)}>
+              Open {c.name}
+              <ArrowRight size={14} />
+            </Button>
+          </div>
+        )
+      })}
     </div>
   )
 }

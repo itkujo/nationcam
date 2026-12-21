@@ -3,7 +3,7 @@
 // grouping for the account in view. Pure, so vitest covers it.
 
 import type { MyAccount } from '@/lib/types'
-import { isBilled } from '@/lib/billing'
+import { isBilled, stateLabel } from '@/lib/billing'
 import { isUnpaidAccount } from '@/lib/onboarding'
 import { cameraStill } from '@/lib/stills'
 import { privateVideoPath } from '@/lib/api'
@@ -27,6 +27,7 @@ export type DashboardNavId =
   | 'overwatch'
   | 'billing'
   | 'add-camera'
+  | 'accounts'
   | 'new-company'
   | 'staff'
 
@@ -49,6 +50,7 @@ const LABELS: Record<DashboardNavId, string> = {
   tokens: 'API tokens',
   billing: 'Billing',
   'add-camera': 'Add camera',
+  accounts: 'Your accounts',
   'new-company': 'New company account',
   staff: 'Staff console',
 }
@@ -91,34 +93,62 @@ export function sortAccounts(accounts: Array<MyAccount>): Array<MyAccount> {
   )
 }
 
-/** What `pickAccount` may know beyond the address: the account last chosen
- *  in this browser, and which accounts have cameras or locations. */
-export interface PickHints {
-  remembered?: number | null
-  withCameras?: ReadonlySet<number>
-  withLocations?: ReadonlySet<number>
-}
-
 /** The account to show. An address that names an account the caller has
- *  wins. Otherwise: the one last chosen in this browser if the caller still
- *  belongs to it; else the first account that has cameras; else the first
- *  that has locations; else the first. Null only for a brand-new user with
- *  no account at all. */
+ *  wins. Otherwise: the one last chosen in this browser (`remembered`) if
+ *  the caller still belongs to it; else the first account that has cameras;
+ *  else the first that has locations; else the first. The counts are the
+ *  ones `GET /accounts` carries on each account. Null only for a brand-new
+ *  user with no account at all. */
 export function pickAccount(
   sorted: Array<MyAccount>,
   wanted: number | undefined,
-  hints: PickHints = {},
+  remembered: number | null = null,
 ): MyAccount | null {
   const byId = (id: number | null | undefined) =>
     id == null ? undefined : sorted.find((a) => a.account_id === id)
   return (
     byId(wanted) ??
-    byId(hints.remembered) ??
-    sorted.find((a) => hints.withCameras?.has(a.account_id)) ??
-    sorted.find((a) => hints.withLocations?.has(a.account_id)) ??
+    byId(remembered) ??
+    sorted.find((a) => a.video_count > 0) ??
+    sorted.find((a) => a.sublocation_count > 0) ??
     sorted.at(0) ??
     null
   )
+}
+
+/** The other accounts that hold cameras, most cameras first, when the one in
+ *  view holds none: where to point someone who opened an empty account.
+ *  Empty when the open account has cameras or there is nowhere else. */
+export function camerasElsewhere(
+  accounts: Array<MyAccount>,
+  shown: MyAccount | null,
+): Array<MyAccount> {
+  if (shown === null || shown.video_count > 0) return []
+  return accounts
+    .filter((a) => a.account_id !== shown.account_id && a.video_count > 0)
+    .sort((a, b) => b.video_count - a.video_count)
+}
+
+/** One card of the "Your accounts" page: what to print for an account. */
+export function accountCard(a: MyAccount): {
+  name: string
+  role: 'admin' | 'viewer'
+  counts: string
+  status: string
+} {
+  const n = (k: number, one: string, many: string) =>
+    `${k} ${k === 1 ? one : many}`
+  return {
+    name: accountName(a),
+    role: a.role,
+    counts: `${n(a.video_count, 'camera', 'cameras')} · ${n(a.sublocation_count, 'site', 'sites')}`,
+    status: [
+      a.plan ? `${a.plan.name} plan` : '',
+      isBilled(a.billing.state) ? stateLabel(a.billing.state) : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }
 }
 
 const ACCOUNT_KEY = 'nationcam.dashboard.account'
@@ -179,8 +209,12 @@ export function viewFor(
 export function dashboardNav({
   account,
   isStaff,
+  accountCount = 1,
 }: {
   account: MyAccount | null
+  /** How many accounts the caller belongs to: with more than one the
+   *  sidebar links the page that lists them all. */
+  accountCount?: number
   /** NationCam staff: adds the console link. */
   isStaff: boolean
 }): Array<DashboardNavGroup> {
@@ -203,6 +237,7 @@ export function dashboardNav({
 
   const shortcuts: Array<DashboardNavItem> = []
   if (has('cameras') && administers(account)) shortcuts.push(item('add-camera'))
+  if (accountCount > 1) shortcuts.push(item('accounts'))
   shortcuts.push(item('new-company'))
   if (isStaff) shortcuts.push(item('staff'))
 
