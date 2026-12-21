@@ -196,6 +196,15 @@ func run() error {
 		slog.Info("the website's credential for /api/v1 is on")
 	}
 
+	// ── Passes for the weather service (DAN-650) ───────────────────
+	// Never logs the key.
+	switch {
+	case cfg.WeatherSigningKey == "":
+		slog.Info("WEATHER_SIGNING_KEY not set: no passes for the weather service are given out")
+	case len(cfg.WeatherSigningKey) < 32:
+		slog.Warn("WEATHER_SIGNING_KEY is shorter than 32 characters; use 32+ random characters")
+	}
+
 	if cfg.LegacyRoutes {
 		slog.Info("LEGACY_ROUTES on: the unversioned JSON routes answer, marked deprecated; each call logs \"deprecated route called\"")
 	} else {
@@ -246,7 +255,7 @@ func run() error {
 	// nil unless MAIL_JMAP_URL, MAIL_FROM and a credential are set.
 	mailQueue := newMail(cfg, db.New(pool))
 
-	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses, mailQueue, people.New(db.New(pool), cfg.AuthIssuer))
+	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses, mailQueue, people.New(db.New(pool), cfg.AuthIssuer), cfg.WeatherSigningKey)
 
 	// ── Snapshot archive job ───────────────────────────────────────
 	// One watermarked still per active camera every 15 minutes (every 1 or 5

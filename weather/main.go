@@ -2,9 +2,11 @@
 // screens are drawn on and with, kept out of the API so that serving large
 // public files never competes with it. Today that is the base map (DAN-646).
 //
-// Everything here is public and the same for everyone. It has no database, no
-// secret and no idea who is asking, and it never learns which site a page is
-// about: a browser asks it for squares of a map and nothing else.
+// Everything here is the same for everyone who may ask: whoever carries a pass
+// from the API (pass.go, DAN-650). It has no database and no idea who is
+// asking, and it never learns which site a page is about: a browser asks it
+// for squares of a map and nothing else. Its one secret is the key that checks
+// passes.
 package main
 
 import (
@@ -15,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -43,7 +46,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	s := newServer(envInt("PROXY_HOPS", 1), time.Now)
+	// Never logs the key.
+	key := strings.TrimSpace(os.Getenv("WEATHER_SIGNING_KEY"))
+	switch {
+	case key == "":
+		slog.Warn("WEATHER_SIGNING_KEY not set: the weather service answers anyone, with or without a pass")
+	case len(key) < 32:
+		slog.Warn("WEATHER_SIGNING_KEY is shorter than 32 characters; use 32+ random characters")
+	}
+	s := newServer(key, envInt("PROXY_HOPS", 1), time.Now)
 	f := &fetcher{
 		file: env("MAP_FILE", "/data/basemap.pmtiles"), region: env("MAP_REGION", "/region.geojson"),
 		maxZoom: envInt("MAP_MAX_ZOOM", 13), run: runTool, now: time.Now, pause: firstPause,

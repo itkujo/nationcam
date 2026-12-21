@@ -1276,6 +1276,7 @@ and tokens.
 | `get-location-radar-frame` | `GET /locations/{location_id}/radar/frames/{file}` | `read:weather` |
 | `get-location-radar-map` | `GET /locations/{location_id}/radar/map` | `read:weather` |
 | `get-location-radar-map-frame` | `GET /locations/{location_id}/radar/map/{file}` | `read:weather` |
+| `get-weather-pass` | `GET /weather/pass` | `read:weather` |
 | `list-account-site-conditions` | `GET /accounts/{account_id}/site-conditions` | `read:weather` |
 | `list-location-observations` | `GET /locations/{location_id}/observations?from=&to=&source=&limit=&cursor=` | `read:weather` |
 | `list-location-alert-history` | `GET /locations/{location_id}/alerts/history?from=&to=&limit=&cursor=` | `read:weather` |
@@ -1404,6 +1405,33 @@ GET /locations/{location_id}/radar/map/20270301T115400Z.png         image/png
   marks, nothing below the first. The numbers are NOAA's.
 - Who may read, the refusals, caching, `url` and credit are as above. These
   frames do count against a session's allowance; an hour is about 31.
+
+### Passes for the weather service
+
+`https://weather.nationcam.com` serves the base map our weather is drawn on
+(DAN-650). It is not part of `/api/v1` and takes no credential of ours; it
+answers a request that carries a short pass made here.
+
+```text
+GET /weather/pass
+{ pass: "1800000600.Qm9…",
+  header: "X-Weather-Pass",
+  expires_at: "2027-01-15T08:10:00Z",
+  ttl_seconds: 600 }
+```
+
+- **Who may ask**: anyone signed in, and an account token with `read:weather`.
+  Not the website's credential, so not a visitor who is not signed in.
+- **Use it** by sending `pass`, as it is, in the request header named in
+  `header`. Never put it in an address. One pass does for any number of requests
+  until it runs out; ask for the next a minute before, or when the weather
+  service answers 401 (then once; if that is refused too, stop).
+- **The weather service** refuses with 401 (no pass, or not a good one) or 403
+  (sent from a web page that is not ours). A pass says nothing about who asked
+  for it.
+- **503 `unavailable`**: this server gives out no passes. Ask the weather service
+  without one: it may be open.
+- `Cache-Control: no-store`.
 
 ### History and weather days
 

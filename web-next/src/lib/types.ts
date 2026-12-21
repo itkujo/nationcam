@@ -288,6 +288,14 @@ export interface SiteRadarMap {
   source: string
 }
 
+/** Ten minutes of the weather service: `GET /weather/pass` (DAN-650). */
+export interface WeatherPass {
+  pass: string
+  /** The request header it goes in. */
+  header: string
+  ttl_seconds: number
+}
+
 /**
  * A weather sample the recorder stored (DAN-587): which source it came from
  * and what kind of value it is. `open-meteo` is a weather model's value for

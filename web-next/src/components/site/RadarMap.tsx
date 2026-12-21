@@ -8,14 +8,28 @@ import {
   Play,
   Plus,
 } from 'lucide-react'
-import { Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
+import {
+  AJAXError,
+  Map as MapLibre,
+  addProtocol,
+  removeProtocol,
+  setWorkerUrl,
+} from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { WeatherFetch } from '@/lib/baseMap'
 import type { SiteRadarMap } from '@/lib/types'
 import { RadarLayer } from '@/components/site/radarLayer'
 import { fetchPrivateImage } from '@/lib/api'
-import { MAP_CREDIT, overlayBefore } from '@/lib/baseMap'
+import {
+  MAP_CREDIT,
+  WEATHER_PROTOCOL,
+  fromFetcher,
+  isRefusal,
+  overlayBefore,
+  viaFetcher,
+} from '@/lib/baseMap'
 import { RadarFrames } from '@/lib/radarFrames'
 import { legendGradient, loopAt, ringShapes, viewAround } from '@/lib/radarMap'
 import { formatAt } from '@/lib/siteHistory'
@@ -135,6 +149,7 @@ export default function RadarMap({
   radar,
   stale,
   style,
+  askWeather,
   zone,
   getToken,
   onFail,
@@ -144,6 +159,7 @@ export default function RadarMap({
   stale: boolean
   /** With whole addresses (`resolveStyle`). */
   style: StyleSpecification
+  askWeather: WeatherFetch
   zone: string
   getToken: () => Promise<string | null>
   onFail: () => void
@@ -195,12 +211,23 @@ export default function RadarMap({
       if (!over) latest.current.onFail()
       over = true
     }
+    // Tiles and letters. One the service does not have is a gap; a refusal
+    // that a new pass did not end is the end of the map.
+    addProtocol(WEATHER_PROTOCOL, async ({ url: named }, { signal }) => {
+      const url = fromFetcher(named)
+      const res = await askWeather(url, signal)
+      if (isRefusal(res.status)) fail()
+      if (!res.ok)
+        throw new AJAXError(res.status, res.statusText, url, new Blob())
+      return { data: await res.arrayBuffer() }
+    })
     try {
       const b = grid.bounds
       const start = opening(site, box.current)
       m = new MapLibre({
         container: box.current,
         style,
+        transformRequest: viaFetcher,
         bounds: start.bounds,
         fitBoundsOptions: { padding: start.padding },
         // The radar's whole area: there is nothing to see past it.
@@ -220,6 +247,7 @@ export default function RadarMap({
         },
       })
     } catch {
+      removeProtocol(WEATHER_PROTOCOL)
       frames.dispose()
       fail()
       return
@@ -281,6 +309,7 @@ export default function RadarMap({
       layer.current = null
       map.current = null
       m.remove()
+      removeProtocol(WEATHER_PROTOCOL)
       frames.dispose()
     }
     // The page gives this component a new key when the place changes.

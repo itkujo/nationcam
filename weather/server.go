@@ -18,13 +18,16 @@ import (
 )
 
 const (
+	// For the browser that asked, not for a cache many share, which would
+	// hand files to those without a pass.
+	//
 	// A tile's address names the version of the data, so it never changes.
-	tileCache = "public, max-age=2592000, immutable"
+	tileCache = "private, max-age=2592000, immutable"
 	// An address of another version than the one served (a page left open
 	// over an update): answered with what there is, and asked for again soon.
-	oldTileCache = "public, max-age=300"
-	glyphCache   = "public, max-age=2592000"
-	styleCache   = "public, max-age=3600"
+	oldTileCache = "private, max-age=300"
+	glyphCache   = "private, max-age=2592000"
+	styleCache   = "private, max-age=3600"
 
 	// perMinute is what one address may ask for. A first look at a map is
 	// some 15 small files, a quick pan a hundred; an office shares an address.
@@ -41,16 +44,18 @@ var pages = map[string]bool{
 type server struct {
 	// ground is the open map; nil until there is one.
 	ground atomic.Pointer[basemap.Map]
-	hops   int
-	now    func() time.Time
+	// key checks passes (pass.go); empty, anyone may ask.
+	key  []byte
+	hops int
+	now  func() time.Time
 
 	mu     sync.Mutex
 	minute int64
 	asked  map[netip.Prefix]int
 }
 
-func newServer(hops int, now func() time.Time) *server {
-	return &server{hops: hops, now: now, asked: map[netip.Prefix]int{}}
+func newServer(key string, hops int, now func() time.Time) *server {
+	return &server{key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
 }
 
 func (s *server) routes() http.Handler {
@@ -58,6 +63,8 @@ func (s *server) routes() http.Handler {
 	files.HandleFunc("GET /map/style", s.style)
 	files.HandleFunc("GET /map/tiles/{build}/{z}/{x}/{y}", s.tile)
 	files.HandleFunc("GET /map/glyphs/{font}/{range}", s.glyphs)
+
+	guarded := s.locked(files)
 
 	mux := http.NewServeMux()
 	// Alive, whether or not the map is there yet: a deploy must not be undone
@@ -76,12 +83,16 @@ func (s *server) routes() http.Handler {
 		if o := r.Header.Get("Origin"); mayRead(o) {
 			w.Header().Set("Access-Control-Allow-Origin", o)
 		}
+		if r.Method == http.MethodOptions {
+			preflight(w)
+			return
+		}
 		if !s.allow(s.caller(r)) {
 			w.Header().Set("Retry-After", "60")
 			refuse(w, http.StatusTooManyRequests, "too many requests")
 			return
 		}
-		files.ServeHTTP(w, r)
+		guarded.ServeHTTP(w, r)
 	})
 	return mux
 }

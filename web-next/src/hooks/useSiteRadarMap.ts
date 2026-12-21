@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StyleSpecification } from 'maplibre-gl'
+import type { WeatherFetch } from '@/lib/baseMap'
 import type { SiteRadarMap } from '@/lib/types'
-import { fetchSiteRadarMap } from '@/lib/api'
-import { fetchMapStyle } from '@/lib/baseMap'
+import { fetchSiteRadarMap, fetchWeatherPass } from '@/lib/api'
+import { fetchMapStyle, weatherFetcher } from '@/lib/baseMap'
 import { startPoll } from '@/lib/poll'
 
 /** NOAA puts out a picture about every two minutes. */
@@ -14,6 +15,8 @@ export interface SiteRadarMapData {
   /** The last refresh failed. */
   stale: boolean
   style: StyleSpecification
+  /** Asks the weather service, pass and all. */
+  askWeather: WeatherFetch
   getToken: () => Promise<string | null>
   onFail: () => void
 }
@@ -21,7 +24,7 @@ export interface SiteRadarMapData {
 /**
  * Which radar card the site page shows (DAN-646). Undefined until that is
  * known. `picture` is the plain picture card, and means the map cannot be
- * had: no WebGL here, no base map to be had, no radar for a map, or the map
+ * had: no WebGL here, no base map to be had (or it is refused us), no radar for a map, or the map
  * would not draw. The picture card then says why, or shows nothing, by
  * its own rules.
  */
@@ -36,6 +39,9 @@ export function useSiteRadarMap(
   const [picture, setPicture] = useState(false)
   const getTokenRef = useRef(getToken)
   getTokenRef.current = getToken
+  const [askWeather] = useState(() =>
+    weatherFetcher(async () => fetchWeatherPass(await getTokenRef.current())),
+  )
 
   useEffect(() => {
     if (!ready || picture) return
@@ -60,7 +66,7 @@ export function useSiteRadarMap(
       }
     }
     void load()
-    fetchMapStyle().then(
+    fetchMapStyle(askWeather).then(
       (s) => !over && setStyle(s),
       () => !over && setPicture(true),
     )
@@ -69,7 +75,7 @@ export function useSiteRadarMap(
       over = true
       stop()
     }
-  }, [id, ready, picture])
+  }, [id, ready, picture, askWeather])
 
   if (picture) return 'picture'
   if (!style || !radar) return undefined
@@ -77,6 +83,7 @@ export function useSiteRadarMap(
     radar,
     stale,
     style,
+    askWeather,
     getToken: () => getTokenRef.current(),
     onFail: () => setPicture(true),
   }

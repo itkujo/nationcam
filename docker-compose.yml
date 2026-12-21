@@ -107,6 +107,10 @@ services:
       # a random per-process key — streams play, but every issued URL dies on
       # restart. Set it in production.
       HLS_SIGNING_KEY: ${HLS_SIGNING_KEY:-}
+      # Signs the passes the weather service asks for (DAN-650), 32+ random
+      # chars. The weather service below gets the same value. Unset: no passes
+      # are given out, and the weather service answers anyone.
+      WEATHER_SIGNING_KEY: ${WEATHER_SIGNING_KEY:-}
       # The website's own credential for /api/v1 (DAN-584), 32+ random chars.
       # web_next sends it as "Bearer nc_site_<key>" and may then read the
       # public catalogue. Unset: that credential does not exist.
@@ -146,7 +150,7 @@ services:
       - uploads:/app/data/uploads
       - snapshots:/app/data/snapshots
 
-  # ── Weather (public map files for the weather screens) ─────
+  # ── Weather (map files for the weather screens) ────────────
   # Domain set in Coolify general tab: https://weather.nationcam.com (port
   # 8080). Browsers read it directly. On its first start it fetches the map's
   # data, about 4.1 GB, onto the `basemap` volume by itself; until then the
@@ -160,6 +164,9 @@ services:
       # Proxies of ours in front of it (nginx, then Coolify's), as for
       # SITE_PROXY_HOPS: too low and everyone shares one allowance.
       PROXY_HOPS: ${SITE_PROXY_HOPS:-2}
+      # Checks the passes the api gives out: the same value as there. Unset:
+      # it answers anyone, and says so in its log.
+      WEATHER_SIGNING_KEY: ${WEATHER_SIGNING_KEY:-}
     volumes:
       - basemap:/data
 

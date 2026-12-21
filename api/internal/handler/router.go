@@ -52,7 +52,7 @@ var v1StillClient = NewSnapshotClient()
 // fill of one location (DAN-577 step 5); nil answers 503 the same way.
 // addressLookup is the address lookup service (DAN-635); nil without
 // GOOGLE_MAPS_KEY, and its operations then answer 503.
-func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []string, rc *restreamer.Client, streamerAPIKey string, proxyExtraHosts []string, azuracastURL string, uploadsDir string, snapshots *archive.Store, la *logtoadmin.Client, opsAPIKey string, lightningStore *lightning.Store, siteAPIKey string, siteRatePerMinute int, legacyRoutes bool, archiveStats *archive.Stats, archiveUsage *archive.UsageTracker, payments *billing.Payments, billingReturnOrigin string, weatherRecorder func(context.Context) (siteweather.Health, error), weatherBackfill func(ctx context.Context, locationID int32, from, to time.Time) (siteweather.FillResult, error), analyticsSvc *analytics.Service, addressLookup places.Provider, mailQueue *mail.Queue, names *people.Recorder) *chi.Mux {
+func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []string, rc *restreamer.Client, streamerAPIKey string, proxyExtraHosts []string, azuracastURL string, uploadsDir string, snapshots *archive.Store, la *logtoadmin.Client, opsAPIKey string, lightningStore *lightning.Store, siteAPIKey string, siteRatePerMinute int, legacyRoutes bool, archiveStats *archive.Stats, archiveUsage *archive.UsageTracker, payments *billing.Payments, billingReturnOrigin string, weatherRecorder func(context.Context) (siteweather.Health, error), weatherBackfill func(ctx context.Context, locationID int32, from, to time.Time) (siteweather.FillResult, error), analyticsSvc *analytics.Service, addressLookup places.Provider, mailQueue *mail.Queue, names *people.Recorder, weatherKey string) *chi.Mux {
 	r := chi.NewRouter()
 
 	// Global middleware.
@@ -119,6 +119,7 @@ func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []
 				return []byte(img), err
 			},
 			SiteKey:        siteAPIKey,
+			WeatherKey:     weatherKey,
 			Content:        v1ContentRules(),
 			ContentChanged: v1ContentChanged(c),
 			StreamAdmin:    v1StreamAdmin(rc),
