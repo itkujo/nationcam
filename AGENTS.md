@@ -1884,7 +1884,7 @@ header, or an admin sign-in (the admin console); a signed-in user without the ad
 
 ### Streaming on MediaMTX (being built)
 
-DAN-638. Restreamer will be replaced by our own control service with stock
+DAN-638, DAN-640. Restreamer will be replaced by our own control service with stock
 MediaMTX (pinned, v1.22.1) as the engine, on a Portainer host separate from the
 API's. **Nothing uses it yet**; every camera is still on Restreamer.
 
@@ -1894,7 +1894,15 @@ API's. **Nothing uses it yet**; every camera is still on Restreamer.
 - `api/internal/mediamtx`: the control API client. Wired to nothing. Its test
   payloads were captured from the real binary
   (`streamer/trial/capture_payloads.py`).
-- `streamer/`: the draft Portainer stack and the trial's scripts.
+- `streamer/agent/` (DAN-640): the small Go program beside MediaMTX, a module of
+  its own, standard library only. The API's one way in: stills
+  (`/stills/live/cam-N.jpg`), HLS (`/hls/live/cam-N/…`) and a short list of
+  control calls, all behind `AGENT_SECRET`. A setting the API starts to send
+  must be added to `pathSettings` in `control.go`, or it is refused.
+- `streamer/portainer-stack.yml` and `streamer/README.md`: the stack, and the
+  owner's steps for the host. Not running anywhere yet. The CI job `streamer`
+  tests the agent, builds its image (pushed nowhere) and starts the stack with a
+  test camera; `streamer/trial/` has the scripts behind the measurements.
 - Three traps: MediaMTX forgets every path on a restart, so our database owns
   them; change paths with `ReplacePathConfig`, never a patch (a refused patch
   blocks changes to every camera); "live" is `Available`, not `Online`.

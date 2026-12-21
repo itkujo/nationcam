@@ -2,6 +2,7 @@
 
 DAN-638, 20 December 2026. The decision this builds on is made: NationCam's own
 control service, with stock MediaMTX as the engine. Nothing here is deployed.
+The agent, its image and the finished stack came with DAN-640.
 [Part 1](#part-1-what-was-measured) is evidence, [part 2](#part-2-the-design) is
 the design, [part 3](#part-3-the-remaining-features) the rest of the build.
 
@@ -16,7 +17,7 @@ the design, [part 3](#part-3-the-remaining-features) the rest of the build.
   changes to *every* camera until that one path is replaced. `replace` is safe
   and does everything we need.
 - **It makes no JPEG.** A small agent of ours beside it decodes the newest HLS
-  segment on demand: about 0.3 s, good for every capture interval we sell.
+  segment on demand: about 0.2 s, good for every capture interval we sell.
 - **"Live" is `available`, not `online`.** `online` is true for a dead camera.
 - **Recordings are deleted after one day unless told otherwise.**
 - A forward to a destination that hangs still reads `forwarding`: health is
@@ -203,8 +204,33 @@ the cheapest always-on way. Fall back to RTSP when there is no segment. It
 needs `hlsAlwaysRemux`. The picture is the segment's first frame, so it is a
 few seconds old.
 
-*Not verified:* 4K, H.265, and cameras with a keyframe every 10 s or so, whose
-stills would be that much older.
+*Not verified:* 4K, and cameras with a keyframe every 10 s or so, whose stills
+would be that much older.
+
+### Through the agent (DAN-640)
+
+`check_agent.py`: the finished agent in front of the same MediaMTX binary with
+the stack's own settings, same machine and clip, 20 tries each at random
+moments. Time is the whole HTTP answer; CPU is ffmpeg's own.
+
+| Way | Worked | Time: min / median / max | CPU |
+| --- | --- | --- | --- |
+| Newest segment | 20 of 20 | 0.14 / 0.16 / 0.19 s | 0.11 s each |
+| RTSP, with an H.265 camera, which has no HLS | 20 of 20 | 2.21 / 3.13 / 4.16 s | 0.12 s each |
+
+- Half the time and a third of the CPU of the trial's own command, because the
+  agent tells ffmpeg to use one thread and decode keyframes only. One still a
+  minute is 0.2 % of a core per camera.
+- 20 cameras asked at once, with 4 workers: all answered in 1.5 s, the slowest
+  in 0.8 s. A dead camera asked 10 times beside them: 503 within 0.5 s.
+- Alone, a dead camera, or a stopped MediaMTX, is answered in about 0.05 s.
+- A camera that has only just come up: 3.2 s, since MediaMTX holds the playlist
+  back until it has a first segment.
+- HLS passed on, one request after another: 41 MB in 3.7 s for 0.30 s of the
+  agent's CPU. The agent used 60 MB of memory.
+- Refused as they should be: every address without the secret or with a wrong
+  one (401), every control call not on the list (403), a setting that runs a
+  command (400). None reached MediaMTX. No secret was in the agent's log.
 
 ## Recording
 
@@ -403,8 +429,13 @@ MediaMTX and nobody else.
 - `publish` is allowed when the path is one of ours on that server, the camera
   is a push camera that should be running, and SHA-256 of the key (`token`, or
   else `password`) equals the stored one, compared in constant time. `read` is
-  allowed to the agent only. Everything else is 401 with an **empty body**,
-  since MediaMTX logs what we say.
+  allowed to the agent only, which needs it for one thing: the RTSP way to a
+  still. It comes as protocol `rtsp`, user `agent`, and as password the
+  HMAC-SHA256 of the text `mediamtx-read` under that server's agent secret, in
+  hex (`readPassword` in `streamer/agent/stills.go`, with a test vector). Not
+  the secret itself, because ffmpeg shows its command line to the host.
+  Everything else is 401 with an **empty body**, since MediaMTX logs what we
+  say.
 - The request body holds a key: it is never logged, nor sent to error
   reporting. Every request comes from one address, so the limit on wrong keys
   is per path, and never locks out the right key.
@@ -465,11 +496,14 @@ engine and stay as they are.
 ## Deployment
 
 MediaMTX runs on a Portainer-managed server that is **not** the Coolify host of
-the API. The draft is
+the API. The stack is
 [streamer/portainer-stack.yml](../streamer/portainer-stack.yml): MediaMTX, the
-agent, their settings, and secrets as Portainer variables. Its MediaMTX settings
-passed `check_stack.py` on the real binary and the file passes `docker compose
-config`. **No container was started.**
+agent, their settings, and secrets as Portainer variables. The steps for the
+owner are in [streamer/README.md](../streamer/README.md). `check_stack.py` and
+`check_agent.py` ran its MediaMTX settings on the real binary; CI builds the
+agent's image and starts the stack file itself in Docker with a test camera
+(`check_containers.sh`). **It has not run on the real host**: that needs the
+host, the tunnel and the DNS name.
 
 **Ports**
 
@@ -498,7 +532,29 @@ hosts:
 the tunnel's address only, wants its own secret as well, and passes on only
 `/v3/info`, `/v3/paths/*` and `/v3/config/paths/{list,get,replace,delete}`,
 refusing any body with a setting outside the short list we use. One leaked
-secret then opens nothing from outside. If the owner cannot install WireGuard,
+secret then opens nothing from outside.
+
+What was settled when it was built (DAN-640), the simpler way each time:
+
+- **`/v3/paths/*` is four reads by name:** `list`, `get`, `static-sources/get`
+  (why a pull fails) and `forward-dests/list` (whether bytes grow).
+- **The short list of settings** is `source`, `sourceOnDemand`, `rtspTransport`,
+  `maxReaders` and `forward`, checked and written anew. `source` is required, as
+  its default would quietly turn a pulled camera into a pushing one. The
+  recording settings join when recording is a feature with a volume.
+- **A path is `live/cam-{number}`** in every request, nothing else.
+- **A call that is not passed on answers 403**, not 404: the API's client reads a
+  404 as "no such path".
+- **One still per camera at a time**, shared by all who ask meanwhile. 4 workers
+  for segments and 2 more for RTSP, so slow cameras never hold up the others;
+  18 s at most, inside the API's 20 s for a capture.
+- **HLS queries are dropped.** True low latency would need two of them; we do not
+  use it.
+- **No volume yet.** The agent keeps nothing until feature 5.
+- **The image is not in a registry.** The owner builds it on the host from the
+  merged commit. Publishing it is a decision of its own.
+
+If the owner cannot install WireGuard,
 the second way with client certificates is the fallback; the agent does not
 change.
 
@@ -564,13 +620,11 @@ minute.
 
 One pull request each, in this order. 1 and 2 can go side by side.
 
-1. **The agent and its image.** *Outcome:* the draft stack starts on the
-   streaming host, and a still and HLS of a test camera are fetched over the
-   tunnel. *Scope:* `streamer/agent/` (Go): stills from the newest segment with
-   the RTSP fallback, HLS and the listed control calls passed on, secret check,
-   health; the image build; the stack finished; notes for the WireGuard set-up.
-   *From the owner:* the host, the DNS name `ingest.nationcam.com`, both ends of
-   the tunnel.
+1. **The agent and its image.** Built (DAN-640): the agent, the image, the
+   stack, the steps for the owner, all proven locally and in CI. *Left, and it
+   needs the owner:* the host, the DNS name `ingest.nationcam.com` and both ends
+   of the tunnel; then the stack started there, and a still and HLS of a test
+   camera fetched over the tunnel. TLS for the public ports is not decided.
 2. **What is stored, and one place that says where a camera streams.**
    *Outcome:* nothing looks different; `streamOf` replaces every `/memfs/` test;
    the tables, the sealing and `STREAM_SECRETS_KEY` exist. *Scope:* schema,

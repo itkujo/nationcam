@@ -35,6 +35,26 @@ jobs:
       - run: go test -mod=readonly ./...
       - run: CGO_ENABLED=0 go build -mod=readonly ./...
 
+  # The streaming host's agent: its tests, its image, and the stack file started
+  # with it. The image is built here and thrown away, never pushed.
+  streamer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: streamer/agent/go.mod
+          cache: false
+      - run: go vet ./...
+        working-directory: streamer/agent
+      - run: go test -race ./...
+        working-directory: streamer/agent
+      - name: Build the image
+        run: docker build -t nationcam-agent:ci streamer/agent
+      - name: Start the stack and look at it
+        run: streamer/trial/check_containers.sh nationcam-agent:ci
+
   frontend:
     name: ${{ matrix.app }}
     runs-on: ubuntu-latest
