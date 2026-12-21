@@ -2,6 +2,7 @@ package main
 
 import (
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/brandon-relentnet/nationcam/weather/basemap"
+	"github.com/brandon-relentnet/nationcam/weather/wind"
 )
 
 const (
@@ -28,6 +30,9 @@ const (
 	oldTileCache = "private, max-age=300"
 	glyphCache   = "private, max-age=2592000"
 	styleCache   = "private, max-age=3600"
+	// What wind there is changes about once an hour; a picture never does.
+	windCache    = "private, max-age=60"
+	pictureCache = "private, max-age=86400, immutable"
 
 	// perMinute is what one address may ask for. A first look at a map is
 	// some 15 small files, a quick pan a hundred; an office shares an address.
@@ -44,6 +49,7 @@ var pages = map[string]bool{
 type server struct {
 	// ground is the open map; nil until there is one.
 	ground atomic.Pointer[basemap.Map]
+	wind   *wind.Feed
 	// key checks passes (pass.go); empty, anyone may ask.
 	key  []byte
 	hops int
@@ -55,7 +61,7 @@ type server struct {
 }
 
 func newServer(key string, hops int, now func() time.Time) *server {
-	return &server{key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
+	return &server{wind: wind.New(now), key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
 }
 
 func (s *server) routes() http.Handler {
@@ -63,6 +69,8 @@ func (s *server) routes() http.Handler {
 	files.HandleFunc("GET /map/style", s.style)
 	files.HandleFunc("GET /map/tiles/{build}/{z}/{x}/{y}", s.tile)
 	files.HandleFunc("GET /map/glyphs/{font}/{range}", s.glyphs)
+	files.HandleFunc("GET /wind/now", s.windNow)
+	files.HandleFunc("GET /wind/pictures/{id}", s.windPicture)
 
 	guarded := s.locked(files)
 
@@ -70,13 +78,16 @@ func (s *server) routes() http.Handler {
 	// Alive, whether or not the map is there yet: a deploy must not be undone
 	// because the map takes its time.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		state := "ready"
+		ground, air := "ready", "ready"
 		if s.ground.Load() == nil {
-			state = "fetching"
+			ground = "fetching"
+		}
+		if len(s.wind.Now()) == 0 {
+			air = "none"
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","map":"` + state + `"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","map":"` + ground + `","wind":"` + air + `"}`))
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Vary", "Origin, Accept-Encoding")
@@ -155,6 +166,60 @@ func (s *server) glyphs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(w, r, "application/x-protobuf", glyphCache, b)
+}
+
+// windNow says which pictures there are of the wind now and how to read them,
+// the better model first. One past its time is not among them.
+func (s *server) windNow(w http.ResponseWriter, r *http.Request) {
+	type grid struct {
+		// The outer edges of the pixels, half a step beyond the points. East
+		// is past 180 for a grid over the date line.
+		Bounds wind.Box `json:"bounds"`
+		Width  int      `json:"width_px"` // of one plane
+		Height int      `json:"height_px"`
+	}
+	type picture struct {
+		ID     string    `json:"id"`
+		Source string    `json:"source"`
+		Run    time.Time `json:"run"`
+		Valid  time.Time `json:"valid"`
+		Until  time.Time `json:"good_until"`
+		// The corners of the area where every place has a value.
+		Outline [][2]float64 `json:"outline"`
+		Grid    grid         `json:"grid"`
+	}
+	type values struct {
+		NoValue int     `json:"no_value"`
+		StepMS  float64 `json:"step_ms"` // m/s = (byte - zero) * step_ms
+		Planes  any     `json:"planes"`  // from top to bottom
+	}
+	out := struct {
+		Data   []picture `json:"data"`
+		Values values    `json:"values"`
+	}{Values: values{0, wind.StepMS, wind.Planes}}
+	for _, p := range s.wind.Now() {
+		g := p.Source.Grid
+		west, south := g.West-g.Step/2, g.South-g.Step/2
+		out.Data = append(out.Data, picture{p.ID, p.Source.Name, p.Run, p.Valid, p.Until(), p.Source.Outline, grid{
+			wind.Box{West: west, South: south, East: west + float64(g.Width)*g.Step, North: south + float64(g.Height)*g.Step}, g.Width, g.Height}})
+	}
+	if out.Data == nil {
+		w.Header().Set("Retry-After", "300")
+		refuse(w, http.StatusServiceUnavailable, "there is no wind for now")
+		return
+	}
+	b, _ := json.Marshal(out)
+	send(w, r, "application/json", windCache, b)
+}
+
+func (s *server) windPicture(w http.ResponseWriter, r *http.Request) {
+	p := s.wind.Picture(r.PathValue("id"))
+	if p == nil {
+		refuse(w, http.StatusNotFound, "no such picture")
+		return
+	}
+	head(w, "image/png", pictureCache)
+	_, _ = w.Write(p.PNG)
 }
 
 // groundOr503 is the open map, or nil after saying that there is none.

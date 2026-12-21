@@ -21,6 +21,9 @@ import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { WeatherFetch } from '@/lib/baseMap'
 import type { SiteRadarMap } from '@/lib/types'
 import { RadarLayer } from '@/components/site/radarLayer'
+import { WindColorLayer } from '@/components/weather/windColorLayer'
+import { WindLayer } from '@/components/weather/windLayer'
+import { useSiteWind } from '@/hooks/useSiteWind'
 import { fetchPrivateImage } from '@/lib/api'
 import {
   MAP_CREDIT,
@@ -33,6 +36,7 @@ import {
 import { RadarFrames } from '@/lib/radarFrames'
 import { legendGradient, loopAt, ringShapes, viewAround } from '@/lib/radarMap'
 import { formatAt } from '@/lib/siteHistory'
+import { WIND_SCALE, windGradient } from '@/lib/windScale'
 
 // Our own copy of the worker, served with the page's other files.
 setWorkerUrl(workerUrl)
@@ -45,6 +49,13 @@ const LOAD_MS = 25_000
 const GRACE_MS = 5_000
 
 const FONT = ['noto-sans-medium']
+
+/** How a picture whose pixels are numbers is read: no colour profile may touch
+ *  them. */
+const AS_NUMBERS: ImageBitmapOptions = {
+  colorSpaceConversion: 'none',
+  premultiplyAlpha: 'none',
+}
 
 /** The site and its 10 and 30 mile rings, on top of everything. */
 function siteLayers(): Array<LayerSpecification> {
@@ -139,7 +150,9 @@ const mapButton =
 
 /**
  * Radar on a real map (DAN-646): our own base map, NOAA's echoes smoothed
- * over it, the site and its rings, and the last hour as a blended loop.
+ * over it, the site and its rings, and the last hour as a blended loop. Where
+ * the weather service has the wind of now for the site, a switch shows that
+ * instead (DAN-652).
  * Loaded only when the card comes near the screen, since the map library is
  * large. Everything it asks for is ours: this page's own address, and the
  * weather service for the ground (lib/baseMap.ts). `onFail` is called when
@@ -167,6 +180,7 @@ export default function RadarMap({
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibre | null>(null)
   const layer = useRef<RadarLayer | null>(null)
+  const windLayers = useRef<[WindColorLayer, WindLayer] | null>(null)
   const latest = useRef({ getToken, onFail })
   latest.current = { getToken, onFail }
 
@@ -180,6 +194,10 @@ export default function RadarMap({
   const [onScreen, setOnScreen] = useState(true)
 
   const { site, grid, scale } = radar
+  const [mode, setMode] = useState<'radar' | 'wind'>('radar')
+  const wind = useSiteWind(site, askWeather, mode === 'wind')
+  // A feed that goes away takes the page back to the radar.
+  const windy = mode === 'wind' && wind.offered
   const home = () => {
     const { bounds, padding } = opening(site, box.current)
     map.current?.fitBounds(bounds, { padding })
@@ -193,11 +211,7 @@ export default function RadarMap({
           url,
           await latest.current.getToken(),
         )
-        // The pixels are numbers: no colour profile may touch them.
-        return createImageBitmap(blob, {
-          colorSpaceConversion: 'none',
-          premultiplyAlpha: 'none',
-        })
+        return createImageBitmap(blob, AS_NUMBERS)
       },
       () => {
         redraw()
@@ -243,7 +257,7 @@ export default function RadarMap({
         attributionControl: false,
         locale: {
           'Map.Title':
-            'Weather radar map around the site. Arrow keys move it, plus and minus zoom.',
+            'Weather map around the site. Arrow keys move it, plus and minus zoom.',
         },
       })
     } catch {
@@ -341,7 +355,7 @@ export default function RadarMap({
 
   useEffect(() => {
     // Scrolled out of sight, it stands still, and goes on when it is back.
-    if (!running || stale || !onScreen) return
+    if (!running || stale || !onScreen || windy) return
     const urls = readyKey.split(',')
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     let began: number | null = null
@@ -355,7 +369,7 @@ export default function RadarMap({
       frame = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(frame)
-  }, [running, readyKey, stale, onScreen])
+  }, [running, readyKey, stale, onScreen, windy])
 
   // What the map shows when no loop runs. A frame on its way leaves the last
   // one up and says so: an empty map would read as "no rain".
@@ -365,9 +379,54 @@ export default function RadarMap({
     shown.current = null
   const drawn = shown.current
   useEffect(() => {
-    if (stale) layer.current?.show(null)
+    if (stale || windy) layer.current?.show(null)
     else if (!running) layer.current?.show(drawn)
-  }, [running, drawn, stale, store])
+  }, [running, drawn, stale, store, windy])
+
+  // The wind's two layers are on the map only while it is looked at.
+  useEffect(() => {
+    const m = map.current
+    if (!windy || !store || !m) return
+    const layers: [WindColorLayer, WindLayer] = [
+      new WindColorLayer(grid.bounds),
+      new WindLayer(),
+    ]
+    for (const l of layers) m.addLayer(l, overlayBefore(style))
+    windLayers.current = layers
+    // The wind colors the whole map, and the quieter place names, made for the
+    // dark ground, are lost in it.
+    const names = style.layers.filter((l) => l.type === 'symbol')
+    for (const l of names) m.setPaintProperty(l.id, 'text-color', '#dfe4ea')
+    return () => {
+      windLayers.current = null
+      // Not from a map that is gone already.
+      if (map.current !== m) return
+      for (const l of layers) m.removeLayer(l.id)
+      for (const l of names)
+        m.setPaintProperty(l.id, 'text-color', l.paint?.['text-color'])
+    }
+  }, [windy, store])
+  useEffect(() => {
+    const layers = windLayers.current
+    if (!layers) return
+    if (!wind.shown) {
+      for (const l of layers) l.setWind(null)
+      return
+    }
+    const { picture, wind: of } = wind.shown
+    let over = false
+    // One each: a layer closes its picture once the graphics card has it.
+    Promise.all(layers.map(() => createImageBitmap(picture, AS_NUMBERS))).then(
+      (made) =>
+        made.forEach((p, i) =>
+          over ? p.close() : layers[i].setWind({ grid: of.grid, picture: p }),
+        ),
+      () => !over && setMode('radar'),
+    )
+    return () => {
+      over = true
+    }
+  }, [windy, store, wind.shown])
 
   const passingFrame = running && list.find((f) => f.url === passing)
   const current = passingFrame || chosen
@@ -386,7 +445,20 @@ export default function RadarMap({
       setStopped(running && passing && passing !== newest.url ? passing : null)
     setPlaying(!playing)
   }
-  const legend = useMemo(() => legendGradient(scale), [scale])
+  const pick = (next: typeof mode) => {
+    setPlaying(false)
+    setMode(next)
+  }
+  const legend = useMemo(
+    () =>
+      windy ? (
+        <WindLegend />
+      ) : (
+        <RadarMapLegend scale={scale} gradient={legendGradient(scale)} />
+      ),
+    [windy, scale],
+  )
+  const model = wind.shown?.wind
 
   return (
     <figure className="m-0">
@@ -394,34 +466,85 @@ export default function RadarMap({
         <div ref={box} className="h-full w-full" data-testid="radar-map" />
 
         <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
-          {stale ? (
-            <p
-              role="status"
-              className={`${chip} mb-0 flex items-start gap-2 px-3 py-2 text-sm`}
-            >
-              <CloudOff
-                size={14}
-                aria-hidden="true"
-                className="mt-0.5 shrink-0"
-              />
-              Weather radar is unavailable right now. That does not mean there
-              is no rain.
-            </p>
-          ) : (
-            <p
-              className={`${chip} mb-0 px-3 py-2 text-sm font-semibold tabular-nums`}
-              data-testid="radar-map-time"
-            >
-              {time}
-              {note ? (
-                <span className="font-normal text-[#a1a8b5]"> · {note}</span>
-              ) : (
-                current === newest && (
-                  <span className="font-normal text-[#a1a8b5]"> · latest</span>
-                )
-              )}
-            </p>
-          )}
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            {wind.offered && (
+              <div
+                role="group"
+                aria-label="Weather on the map"
+                className={`${chip} pointer-events-auto flex overflow-hidden`}
+              >
+                {(['radar', 'wind'] as const).map((which) => (
+                  <button
+                    key={which}
+                    type="button"
+                    aria-pressed={which === mode}
+                    onClick={() => pick(which)}
+                    className={`h-10 px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#f3f2ec] ${
+                      which === mode
+                        ? 'bg-[#ff5a00] text-[#0c0e12]'
+                        : 'hover:bg-white/10'
+                    }`}
+                  >
+                    {which === 'radar' ? 'Radar' : 'Wind'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {windy ? (
+              <p
+                className={`${chip} mb-0 px-3 py-2 text-sm font-semibold tabular-nums`}
+                data-testid="wind-map-time"
+                role="status"
+              >
+                {model ? (
+                  <>
+                    <span className="font-normal text-[#a1a8b5]">
+                      Model forecast for{' '}
+                    </span>
+                    {formatAt(model.valid, zone)}
+                    <span className="font-normal text-[#a1a8b5]">
+                      {' '}
+                      · {model.source}
+                    </span>
+                  </>
+                ) : wind.failed ? (
+                  'The wind could not be loaded'
+                ) : (
+                  'Loading the wind'
+                )}
+              </p>
+            ) : stale ? (
+              <p
+                role="status"
+                className={`${chip} mb-0 flex items-start gap-2 px-3 py-2 text-sm`}
+              >
+                <CloudOff
+                  size={14}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                />
+                Weather radar is unavailable right now. That does not mean there
+                is no rain.
+              </p>
+            ) : (
+              <p
+                className={`${chip} mb-0 px-3 py-2 text-sm font-semibold tabular-nums`}
+                data-testid="radar-map-time"
+              >
+                {time}
+                {note ? (
+                  <span className="font-normal text-[#a1a8b5]"> · {note}</span>
+                ) : (
+                  current === newest && (
+                    <span className="font-normal text-[#a1a8b5]">
+                      {' '}
+                      · latest
+                    </span>
+                  )
+                )}
+              </p>
+            )}
+          </div>
           <div
             className={`${chip} pointer-events-auto flex shrink-0 flex-col divide-y divide-white/10 overflow-hidden`}
           >
@@ -456,60 +579,65 @@ export default function RadarMap({
         </div>
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
-          <div
-            className={`${chip} pointer-events-auto flex w-full items-center gap-3 py-0.5 pr-4 pl-0.5 lg:w-[420px] lg:py-1.5 lg:pl-1.5`}
-          >
-            <button
-              type="button"
-              onClick={toggle}
-              disabled={stale || list.length < 2}
-              aria-label={playing ? 'Pause' : 'Play the last hour'}
-              title={playing ? 'Pause' : 'Play the last hour'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#ff5a00] text-[#0c0e12] transition-colors duration-150 hover:bg-[#ff7426] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3f2ec] disabled:opacity-50"
+          {!windy && (
+            <div
+              className={`${chip} pointer-events-auto flex w-full items-center gap-3 py-0.5 pr-4 pl-0.5 lg:w-[420px] lg:py-1.5 lg:pl-1.5`}
             >
-              {!playing ? (
-                <Play size={16} aria-hidden="true" />
-              ) : settled ? (
-                <Pause size={16} aria-hidden="true" />
-              ) : (
-                <Loader2
-                  size={16}
-                  className="animate-spin"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-            <input
-              type="range"
-              className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5a00]"
-              aria-label="Time of the radar picture"
-              aria-valuetext={time}
-              min={0}
-              max={Math.max(list.length - 1, 1)}
-              step={1}
-              value={list.indexOf(current)}
-              disabled={stale || list.length < 2}
-              onChange={(e) => {
-                const f = list[Number(e.target.value)]
-                setPlaying(false)
-                setStopped(f === newest ? null : f.url)
-              }}
-            />
-          </div>
-          <div className={`${chip} hidden w-[300px] px-3 py-2 lg:block`}>
-            <RadarMapLegend scale={scale} gradient={legend} />
+              <button
+                type="button"
+                onClick={toggle}
+                disabled={stale || list.length < 2}
+                aria-label={playing ? 'Pause' : 'Play the last hour'}
+                title={playing ? 'Pause' : 'Play the last hour'}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#ff5a00] text-[#0c0e12] transition-colors duration-150 hover:bg-[#ff7426] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3f2ec] disabled:opacity-50"
+              >
+                {!playing ? (
+                  <Play size={16} aria-hidden="true" />
+                ) : settled ? (
+                  <Pause size={16} aria-hidden="true" />
+                ) : (
+                  <Loader2
+                    size={16}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              <input
+                type="range"
+                className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5a00]"
+                aria-label="Time of the radar picture"
+                aria-valuetext={time}
+                min={0}
+                max={Math.max(list.length - 1, 1)}
+                step={1}
+                value={list.indexOf(current)}
+                disabled={stale || list.length < 2}
+                onChange={(e) => {
+                  const f = list[Number(e.target.value)]
+                  setPlaying(false)
+                  setStopped(f === newest ? null : f.url)
+                }}
+              />
+            </div>
+          )}
+          <div
+            className={`${chip} ml-auto hidden w-[300px] px-3 py-2 lg:block`}
+          >
+            {legend}
           </div>
         </div>
       </div>
       {/* A small map keeps its whole height for the weather. */}
       <div className="mt-2 rounded-lg bg-[#191d24] px-3 py-2 lg:hidden">
-        <RadarMapLegend scale={scale} gradient={legend} />
+        {legend}
       </div>
       <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-label">
         <span>
-          Rings are 10 and 30 miles from the site. No color means the radars saw
-          no precipitation; they can miss it behind mountains or far from a
-          radar.
+          Rings are 10 and 30 miles from the site.{' '}
+          {windy
+            ? 'The wind is a forecast by a weather model for 33 ft above the ground, not a measurement at the site. No color means the model has no value there.'
+            : 'No color means the radars saw no precipitation; they can miss it behind mountains or far from a radar.'}
         </span>
         <span data-testid="radar-map-credits">
           Map{' '}
@@ -521,7 +649,10 @@ export default function RadarMap({
           >
             {MAP_CREDIT.label}
           </a>{' '}
-          · {radar.source}
+          ·{' '}
+          {windy
+            ? `Based on NOAA ${model?.source ?? 'forecast'} data`
+            : radar.source}
         </span>
       </figcaption>
     </figure>
@@ -565,6 +696,37 @@ function RadarMapLegend({
           </span>
         ))}
         <span className="absolute right-0">dBZ</span>
+      </div>
+    </div>
+  )
+}
+
+/** Wind speed's colours, the same way. */
+function WindLegend() {
+  const most = WIND_SCALE[WIND_SCALE.length - 1].mph
+  return (
+    <div
+      role="img"
+      aria-label={`Wind colors by speed, from calm to ${most} miles per hour and more.`}
+    >
+      <div className="mb-1 text-[11px] text-[#c9cfd6]">Wind speed</div>
+      <div className="h-2 rounded-full bg-[#191d24]">
+        <div
+          className="h-full rounded-full"
+          style={{ background: windGradient() }}
+        />
+      </div>
+      <div className="relative mt-1 h-3.5 text-[11px] text-[#a1a8b5] tabular-nums">
+        {WIND_SCALE.slice(0, -1).map(({ mph }) => (
+          <span
+            key={mph}
+            className={`absolute ${mph ? '-translate-x-1/2' : ''}`}
+            style={{ left: `${(mph / most) * 100}%` }}
+          >
+            {mph}
+          </span>
+        ))}
+        <span className="absolute right-0">{most}+ mph</span>
       </div>
     </div>
   )

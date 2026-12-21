@@ -42,7 +42,7 @@ Browser ──▶ overwatch.nationcam.com ──▶ the same web-next app on a s
 | `redis`    | redis:7-alpine           | Response cache (5-min TTL)        | 6379  |
 | `api`      | ./api (Go, built)        | Custom REST API                   | 8080  |
 | `web-next` | ./web-next (Node/Nitro)  | SSR frontend + /api/ proxy        | 3000  |
-| `weather`  | ./weather (Go, built)    | Base map, weather.nationcam.com   | 8080  |
+| `weather`  | ./weather (Go, built)    | Base map and wind, weather.nationcam.com | 8080  |
 | `web`      | ./web (nginx + SPA)      | Legacy SPA — rollback target only | 80    |
 
 **Cutover / rollback.** The domain `https://nationcam.com` lives on `web-next`.
@@ -188,7 +188,7 @@ Coolify variable in the second column.
 - `web-next`: `https://nationcam.com` (port 3000), and `https://overwatch.nationcam.com`
   as a second domain on the same service (see "Overwatch address")
 - `web`: no domain — legacy SPA kept only as a rollback target
-- `weather`: `https://weather.nationcam.com` (port 8080), see "Base map"
+- `weather`: `https://weather.nationcam.com` (port 8080), see "Base map" and "Wind"
 - `api`: `https://api.nationcam.com` (optional — the frontend reaches the API via the same-origin `/api/*` proxy)
 
 Logto is deployed as a separate Coolify service with its own domains:
@@ -476,7 +476,7 @@ new-nationcam/                        # Repo root
         lightning.go                  # GET /sublocations/{slug}/lightning
         alerts.go                     # GET /sublocations/{slug}/alerts
         sitefeed.go                   # sitePoint, strikes, and the by-id feed behind /v1 site conditions — DAN-588
-  weather/                            # The weather service (DAN-646): own module, serves the base map; see "Base map"
+  weather/                            # The weather service (DAN-646): own module, serves the base map and the wind; see "Base map" and "Wind"
   web/                                # React SPA
     package.json
     Dockerfile                        # Multi-stage: npm build → nginx serve
@@ -2624,6 +2624,7 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
   for someone who presses Play. The loop stops while the map is off screen.
 - NOAA is asked for `image/png`, not the smaller `image/png8`: that one merges
   neighbouring colours, and some strengths then read half a dBZ off.
+- The same map shows the wind instead when asked: "Wind" below.
 - MapLibre's stylesheet sets `position: relative` on the element it is given:
   size that element with `h-full`, not `absolute inset-0`.
 
@@ -2632,8 +2633,9 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
 DAN-646. A dark, quiet map of the United States and its territories that we
 serve ourselves, for any page, from the **weather service** (`weather/`,
 https://weather.nationcam.com): a small Go program of its own, standard library
-only, no database, one secret (the key that checks passes, below). It is meant to
-hold other public weather data later, behind the same lock. Nobody else is asked for anything, so nobody learns where a private site
+only, no database, one secret (the key that checks passes, below). It also
+holds the wind (next section), behind the same lock, and is meant for other public
+weather data later. Nobody else is asked for anything, so nobody learns where a private site
 is. **Do not add a source, sprite, font or tile address of another host to the
 map.** `TestStyleAsksNobodyElse` and `resolveStyle` (`web-next/src/lib/baseMap.ts`)
 refuse one.
@@ -2694,7 +2696,7 @@ refuse one.
     to get stays in another font). Still refused: the picture card.
 - **Addresses**, `GET` only: `/map/style`,
   `/map/tiles/{build}/{z}/{x}/{y}`, `/map/glyphs/{font}/{range}`, and `/health`
-  (200 while it runs; `"map"` is `ready` or `fetching`). `{build}` is a hash of the
+  (200 while it runs; `"map"` is `ready` or `fetching`), and the wind's (next section). `{build}` is a hash of the
   file's header, so a browser keeps a tile for 30 days and a new file has new
   addresses. They are `Cache-Control: private`: kept by the browser that asked,
   not by a cache that would hand them to someone without a pass. Browsers may
@@ -2716,6 +2718,90 @@ refuse one.
   builds the image and, when `weather/` changed, has it fetch a small map for
   real (`check_container.sh`). `web-next/src/lib/baseMap.test.ts`,
   `radarMap.test.ts`, `radarFrames.test.ts`.
+
+### Wind
+
+DAN-651, DAN-652. The site map has a **Radar / Wind** switch. Wind is a weather
+model's forecast for the present hour: colour by speed, particles that flow with
+it, a legend in mph and "Model forecast for <time in the site's zone> · HRRR".
+It comes from the weather service, behind the same pass as the map, and not
+through the API: it is public data and the request names no site. Radar is the
+default. Not a measurement: the page must always say model or forecast.
+
+**The feed** (`weather/wind`, started by `weather/main.go`):
+
+- **Two models**, NOAA's, from its public AWS buckets and never from NOMADS:
+
+  | | Where it is used | New | Picture | Too old after |
+  | --- | --- | --- | --- | --- |
+  | HRRR | the lower 48 and the water beside them | hourly | 1184 x 512, 0.0625° | 3 h |
+  | GFS | everywhere else, and when there is no HRRR | every 6 h | 640 x 361, 0.25° | 12 h |
+
+- **"Now" only**: the forecast valid at the full hour nearest the present, from
+  the newest run that has it (`steps` in `source.go`), so HRRR's hour-ahead field
+  and not the hour-old hour 0. Past the limit the model is left out of the
+  answer: an old picture is never served as current.
+- **One fetch**: the `.idx` beside the file, then the bytes of U, V and gust
+  alone (HRRR about 6 MB together, GFS 2.5 MB). It looks only when something better is due, at
+  most every 2 minutes; one thing at a time per model; 60 s a request, 3 minutes
+  a step, sizes capped, no redirects; after a failure 2 minutes, doubling to an
+  hour. The last good picture stays.
+- **wgrib2 decodes and regrids** (`decode.go`), as a **separate program in the
+  image**. It is partly GPL: do not link it, and keep the image private. The
+  Dockerfile builds it from NOAA's source, which takes some minutes the first
+  time, and the image is Debian because of it. `docs/weather-decoder-trial.md`
+  has the reasons and the measurements.
+- **Direction is the thing to get wrong.** HRRR's U and V follow its own grid, not
+  north, by up to 16°. wgrib2 turns them while it regrids, but only when it takes
+  U and V as a pair: V directly after U in its input, and no
+  `-new_grid_vectors none`. `directions_test.go` checks recorded files (HRRR against GFS, and
+  "wind from" against what airports reported) and fails when the turning is off.
+  It needs wgrib2, so CI runs it inside the image (`NEED_WGRIB2=1`).
+- **The picture**: a grey PNG, U, V and gust stacked, north up. Byte 0 is no
+  value; else `(byte - zero) * 0.5` m/s, zero 128 for U and V and 1 for gust. Gust
+  is not shown yet.
+- **`outline`** is the area in which every point of a model has a value. HRRR's is
+  bent, being a cone laid flat, and `complete` refuses a picture with a hole
+  inside it. The page takes the first model whose outline holds the site.
+- **Addresses**: `/wind/now` (kept a minute; 503 when there is no wind) and
+  `/wind/pictures/{id}` (kept a day; an id names those very pixels). `/health` has
+  `"wind": "ready"` or `"none"`. No settings, and nothing on the disk.
+- **Measured 2026-12-21**: fetch about 1 s; decoding 3.8 s HRRR, 2.1 s GFS; the
+  service with wgrib2 286 MB at most. Allow 512 MB.
+
+**The web side:**
+
+| File | What it does |
+| --- | --- |
+| `lib/windFeed.ts` | reads the feed, picks the model for a site |
+| `hooks/useSiteWind.ts` | asks every 5 minutes; fetches the picture (HRRR 433 KB, GFS 206 KB) only once Wind is chosen |
+| `lib/windScale.ts` | the colours and the legend's marks |
+| `components/weather/windColorLayer.ts` | the colour: speeds smoothed first, coloured last, like the radar |
+| `components/weather/windLayer.ts`, `lib/wind.ts` | the particles |
+
+- No wind of now for the site, an older weather service, or no map (no WebGL 2, the
+  picture card): no switch, and the radar as before. When the wind runs out while
+  it is looked at, the map goes back to radar.
+- Both layers are on the map only while Wind is chosen, under the map's names, which
+  are made lighter for as long.
+- `WindGrid.bounds` are the **outer edges of the pixels**, half a step beyond the
+  outermost points, like the radar's. A grid over the date line has `east` past
+  180.
+- Make a picture with `createImageBitmap(blob, { colorSpaceConversion: 'none',
+  premultiplyAlpha: 'none' })`. A layer closes it, so make a new one for each
+  `setWind`. A new wind swaps in without a restart.
+- The particle shader's `wind()` and `windAt` in `lib/wind.ts` are the same sums:
+  change both together.
+- Particles go 5 pixels a second for each m/s, at any zoom; one for every 320
+  square pixels, 6000 at most. With reduced motion they are still trails.
+- While it runs, the map redraws all the time and never fires `idle`. It keeps up
+  with the screen on a graphics card (240 a second on a desktop one); drawn by the
+  processor alone it is a slide show (2 to 6 a second).
+- After a lost context MapLibre does not bring a layer back; the card falls back to
+  its picture. The layers assume the flat Mercator map, not the globe.
+- **Tests**: `go test ./...` in `weather/`; the CI job `weather` really fetches and
+  decodes both models in the image, with 512 MB. `windFeed.test.ts`,
+  `windScale.test.ts`, `wind.test.ts`.
 
 ### Conditions on frames
 

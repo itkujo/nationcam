@@ -374,7 +374,6 @@ export class WindLayer implements CustomLayerInterface {
     gl.bindVertexArray(null)
   }
 
-  /** The pixels are numbers: nothing may convert, flip or multiply them. */
   private upload(gl: WebGL2RenderingContext, wind: Wind): void {
     this.arrived = null
     this.grid = wind.grid
@@ -384,25 +383,36 @@ export class WindLayer implements CustomLayerInterface {
     // Read pixel by pixel: the shader blends, and leaves out "no value".
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      wind.picture,
-    )
-    gl.pixelStorei(
-      gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
-      gl.BROWSER_DEFAULT_WEBGL,
-    )
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-    wind.picture.close()
+    uploadWind(gl, wind.picture)
   }
+}
+
+/** Puts a wind's picture into the bound texture, and closes it. */
+export function uploadWind(
+  gl: WebGL2RenderingContext,
+  picture: ImageBitmap,
+): void {
+  numbersToCard(gl, () =>
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, picture),
+  )
+  picture.close()
+}
+
+/** The pixels are numbers: nothing may convert, flip or multiply them. */
+export function numbersToCard(
+  gl: WebGL2RenderingContext,
+  upload: () => void,
+): void {
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+  upload()
+  gl.pixelStorei(
+    gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+    gl.BROWSER_DEFAULT_WEBGL,
+  )
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
 }
 
 /** The whole world's width on this map, in pixels of the page. */
@@ -434,14 +444,14 @@ function arrays(
   return array
 }
 
-type Program = {
+export type Program = {
   program: WebGLProgram
   /** Where each uniform is. */
   at: Record<string, WebGLUniformLocation | null>
 }
 
 /** `kept` is the output that is written back to a buffer. */
-function build(
+export function build(
   gl: WebGL2RenderingContext,
   vertex: string,
   fragment: string,

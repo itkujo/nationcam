@@ -228,7 +228,10 @@ the other; `9.999e20` means no value. Radar uses -999 (not seen) and -99 (no ech
 - Keep the last good texture when a fetch fails, and always show the valid time and
   the word "model" or "forecast".
 - Keep checks 1 and 2 as tests in the service: they catch a lost
-  `-new_grid_winds earth` at once.
+  `-new_grid_winds earth` at once. (Found when building it, DAN-652: onto a
+  latitude and longitude grid wgrib2 turns the winds with or without that option.
+  What loses the turn is U and V not taken as a pair, which `-new_grid_vectors none`
+  or another field between them does. The service's test covers that.)
 
 ## Terms, as read on 2026-12-21
 
