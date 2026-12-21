@@ -32,7 +32,7 @@ const hex = ([r, g, b]: ReadonlyArray<number>) =>
 describe('the colours', () => {
   it('reads the whole scale of the API', () => {
     expect(scale.length).toBe(14)
-    expect(scale[0]).toEqual({ dbz: 5, color: '#3d6f96', opacity: 0 })
+    expect(scale[0]).toEqual({ dbz: 5, color: '#6fb4e0', opacity: 0 })
   })
 
   it('gives each mark its own colour and blends between marks', () => {

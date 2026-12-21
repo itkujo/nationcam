@@ -8,7 +8,7 @@
 // everyone; nothing here knows who asks or why.
 //
 // The file is not in the repository or the image (it is about 4 GB for the
-// United States): it is put on a volume by hand, see "Base map" in AGENTS.md.
+// United States): the service fetches it onto its volume (../fetch.go).
 // Without it there is no map, and whoever shows one falls back.
 package basemap
 
@@ -78,7 +78,11 @@ func Open(path string) (*Map, error) {
 		f.Close()
 		return nil, err
 	}
-	return newMap(a)
+	m, err := newMap(a)
+	if err != nil {
+		f.Close()
+	}
+	return m, err
 }
 
 func newMap(a *archive) (*Map, error) {
@@ -121,8 +125,9 @@ func (m *Map) Style() []byte { return m.style }
 // Zooms is the range of zoom levels there are tiles for.
 func (m *Map) Zooms() (lowest, highest int) { return m.a.minZoom, m.a.maxZoom }
 
-// Tile is one vector tile, not compressed. The numbers are checked here and
-// only ever compared with the archive's own index: none becomes a path.
+// Tile is one vector tile, gzipped: as the archive holds it, and as nearly
+// every browser takes it. The numbers are checked here and only ever compared
+// with the archive's own index: none becomes a path.
 func (m *Map) Tile(z, x, y int) ([]byte, error) {
 	if z < m.a.minZoom || z > m.a.maxZoom || x < 0 || y < 0 || x >= 1<<z || y >= 1<<z {
 		return nil, ErrNoTile

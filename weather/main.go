@@ -1,0 +1,86 @@
+// The weather service (weather.nationcam.com): what NationCam's weather
+// screens are drawn on and with, kept out of the API so that serving large
+// public files never competes with it. Today that is the base map (DAN-646).
+//
+// Everything here is public and the same for everyone. It has no database, no
+// secret and no idea who is asking, and it never learns which site a page is
+// about: a browser asks it for squares of a map and nothing else.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+func env(name, otherwise string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return otherwise
+}
+
+func envInt(name string, otherwise int) int {
+	if n, err := strconv.Atoi(os.Getenv(name)); err == nil && n > 0 {
+		return n
+	}
+	return otherwise
+}
+
+func main() {
+	port := env("PORT", "8080")
+	if len(os.Args) > 1 && os.Args[1] == "health" {
+		os.Exit(health("http://127.0.0.1:" + port + "/health"))
+	}
+	addr := os.Getenv("HOST") + ":" + port // every address unless HOST says one
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	s := newServer(envInt("PROXY_HOPS", 1), time.Now)
+	f := &fetcher{
+		file: env("MAP_FILE", "/data/basemap.pmtiles"), region: env("MAP_REGION", "/region.geojson"),
+		maxZoom: envInt("MAP_MAX_ZOOM", 13), run: runTool, now: time.Now, pause: firstPause,
+	}
+	fetched := make(chan struct{})
+	go func() {
+		defer close(fetched)
+		if m := f.open(ctx); m != nil {
+			s.ground.Store(m)
+		}
+	}()
+
+	srv := &http.Server{Addr: addr, Handler: s.routes(),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
+	slog.Info("weather service listening", "addr", addr)
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("weather service stopped", "error", err)
+		os.Exit(1)
+	}
+	<-fetched // so that a fetch cut off here takes its unfinished file with it
+}
+
+func health(url string) int {
+	hc := &http.Client{Timeout: 5 * time.Second}
+	resp, err := hc.Get(url)
+	if err != nil {
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}

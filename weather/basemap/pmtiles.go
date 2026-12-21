@@ -13,8 +13,8 @@ import (
 
 // The reader for a PMTiles v3 archive (https://github.com/protomaps/PMTiles,
 // spec/v3): a header of 127 bytes, a root directory, leaf directories and the
-// tiles, all in one file. Only what a map of vector tiles needs is here:
-// gzip or no compression, one level of leaf directories.
+// tiles, all in one file. Only what a map of vector tiles made by the
+// publisher's own tool needs is here: everything gzipped.
 
 const (
 	headerLen = 127
@@ -29,9 +29,8 @@ const (
 )
 
 const (
-	noCompression = 1
-	gzipped       = 2
-	typeMVT       = 1
+	gzipped = 2
+	typeMVT = 1
 )
 
 type entry struct {
@@ -45,7 +44,6 @@ type archive struct {
 	header           [headerLen]byte
 	leafOff, dataOff uint64
 	leafLen, dataLen uint64
-	inner, tile      byte
 	minZoom, maxZoom int
 	// west, south, east, north, in degrees.
 	bounds [4]float64
@@ -71,7 +69,6 @@ func openArchive(r io.ReaderAt, size int64) (*archive, error) {
 	u := func(at int) uint64 { return binary.LittleEndian.Uint64(h[at:]) }
 	rootOff, rootLen := u(8), u(16)
 	a.leafOff, a.leafLen, a.dataOff, a.dataLen = u(40), u(48), u(56), u(64)
-	a.inner, a.tile = h[97], h[98]
 	a.minZoom, a.maxZoom = int(h[100]), int(h[101])
 	for i := range a.bounds {
 		a.bounds[i] = float64(int32(binary.LittleEndian.Uint32(h[102+4*i:]))) / 1e7
@@ -80,7 +77,7 @@ func openArchive(r io.ReaderAt, size int64) (*archive, error) {
 	switch {
 	case h[99] != typeMVT:
 		return nil, errors.New("not vector tiles")
-	case (a.inner != gzipped && a.inner != noCompression) || (a.tile != gzipped && a.tile != noCompression):
+	case h[97] != gzipped || h[98] != gzipped:
 		return nil, errors.New("compressed in a way this server does not read")
 	case a.maxZoom < a.minZoom || a.maxZoom > 24:
 		return nil, errors.New("its zoom levels make no sense")
@@ -94,17 +91,17 @@ func openArchive(r io.ReaderAt, size int64) (*archive, error) {
 	return a, nil
 }
 
-func (a *archive) blob(off, n uint64, compression byte) ([]byte, error) {
+func (a *archive) blob(off, n uint64) ([]byte, error) {
 	if n == 0 || n > maxBlob {
 		return nil, errors.New("a part of the archive has an impossible size")
 	}
 	b := make([]byte, n)
-	if _, err := a.r.ReadAt(b, int64(off)); err != nil {
-		return nil, err
-	}
-	if compression == noCompression {
-		return b, nil
-	}
+	_, err := a.r.ReadAt(b, int64(off))
+	return b, err
+}
+
+// Unpack is what a gzipped part of the archive holds.
+func Unpack(b []byte) ([]byte, error) {
 	z, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
@@ -117,7 +114,10 @@ func (a *archive) blob(off, n uint64, compression byte) ([]byte, error) {
 }
 
 func (a *archive) directory(off, n uint64) ([]entry, error) {
-	b, err := a.blob(off, n, a.inner)
+	b, err := a.blob(off, n)
+	if err == nil {
+		b, err = Unpack(b)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +185,7 @@ func (a *archive) leaf(e entry) ([]entry, error) {
 	return es, nil
 }
 
-// tileAt is a tile, unpacked; nil when the archive has none there.
+// tileAt is a tile, gzipped; nil when the archive has none there.
 func (a *archive) tileAt(z int, x, y uint32) ([]byte, error) {
 	id, es := tileID(z, x, y), a.root
 	for range 4 { // the format allows few levels; a loop in a broken file ends
@@ -201,7 +201,7 @@ func (a *archive) tileAt(z int, x, y uint32) ([]byte, error) {
 			if e.off > a.dataLen || uint64(e.len) > a.dataLen-e.off {
 				return nil, errors.New("a tile lies outside the archive")
 			}
-			return a.blob(a.dataOff+e.off, uint64(e.len), a.tile)
+			return a.blob(a.dataOff+e.off, uint64(e.len))
 		}
 		var err error
 		if es, err = a.leaf(e); err != nil {

@@ -1,0 +1,169 @@
+package main
+
+import (
+	"compress/gzip"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/brandon-relentnet/nationcam/weather/basemap"
+)
+
+func withMap(t *testing.T, hops int) (*server, http.Handler) {
+	t.Helper()
+	s := newServer(hops, func() time.Time { return time.Unix(6000, 0) })
+	m, err := basemap.NewFake(map[basemap.Address][]byte{{}: []byte("the world"), {Z: 1, X: 1}: []byte("a quarter")}, [4]float64{-180, -85, 180, 85})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ground.Store(m)
+	return s, s.routes()
+}
+
+func get(h http.Handler, path string, headers ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	for i := 0; i < len(headers); i += 2 {
+		r.Header.Add(headers[i], headers[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func body(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	r := io.Reader(w.Body)
+	if w.Header().Get("Content-Encoding") == "gzip" {
+		z, err := gzip.NewReader(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = z
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestMapFiles(t *testing.T) {
+	s, h := withMap(t, 1)
+	m := s.ground.Load()
+	letters, _ := basemap.Glyphs("noto-sans-regular", "0-255")
+	for path, want := range map[string]struct{ contentType, cache, body string }{
+		"/map/style":                                {"application/json", styleCache, string(m.Style())},
+		"/map/tiles/" + m.Build() + "/0/0/0":        {"application/vnd.mapbox-vector-tile", tileCache, "the world"},
+		"/map/tiles/00000000/0/0/0":                 {"application/vnd.mapbox-vector-tile", oldTileCache, "the world"},
+		"/map/glyphs/noto-sans-regular/0-255":       {"application/x-protobuf", glyphCache, string(letters)},
+		"/map/glyphs/noto-sans-regular/19968-20223": {"application/x-protobuf", glyphCache, ""},
+	} {
+		for _, accept := range []string{"", "gzip, br"} {
+			w := get(h, path, "Accept-Encoding", accept)
+			packed := w.Header().Get("Content-Encoding") == "gzip"
+			if got := body(t, w); w.Code != 200 || got != want.body || packed != (accept != "") ||
+				w.Header().Get("Content-Type") != want.contentType || w.Header().Get("Cache-Control") != want.cache {
+				t.Errorf("%s (%q): %d %v %.40q", path, accept, w.Code, w.Header(), got)
+			}
+		}
+	}
+	for _, path := range []string{
+		"/", "/map", "/map/tiles/x/1/0/0", "/map/tiles/x/9/0/0", "/map/tiles/x/0/5/5", "/map/tiles/x/0/-1/0", "/map/tiles/x/0/0/x",
+		"/map/tiles/x/99999999999999999999/0/0", "/map/glyphs/..%2Fstyle.json/0-255", "/map/glyphs/noto-sans-regular/1-256", "/map/glyphs/OFL.txt/0-255",
+	} {
+		if w := get(h, path); w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "public") {
+			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+	r := httptest.NewRequest(http.MethodPost, "/map/style", nil)
+	w := httptest.NewRecorder()
+	if h.ServeHTTP(w, r); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", w.Code)
+	}
+}
+
+// Without a map it is alive, says so, and nobody may remember the refusal.
+func TestBeforeTheMapIsThere(t *testing.T) {
+	h := newServer(1, time.Now).routes()
+	if w := get(h, "/health"); w.Code != 200 || !strings.Contains(w.Body.String(), `"map":"fetching"`) {
+		t.Errorf("health: %d %s", w.Code, w.Body)
+	}
+	for _, path := range []string{"/map/style", "/map/tiles/00000000/0/0/0"} {
+		w := get(h, path, "Origin", "https://nationcam.com")
+		if w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Access-Control-Allow-Origin") == "" {
+			t.Errorf("%s: %d %v", path, w.Code, w.Header())
+		}
+	}
+	_, h = withMap(t, 1)
+	if w := get(h, "/health"); !strings.Contains(w.Body.String(), `"map":"ready"`) {
+		t.Errorf("health with a map: %s", w.Body)
+	}
+}
+
+func TestWhichPagesMayRead(t *testing.T) {
+	_, h := withMap(t, 1)
+	for origin, may := range map[string]bool{
+		"https://nationcam.com": true, "https://www.nationcam.com": true, "https://overwatch.nationcam.com": true,
+		"http://localhost:3000": true, "http://localhost": true,
+		"": false, "null": false, "http://nationcam.com": false, "https://nationcam.com.evil.example": false,
+		"https://other.nationcam.com": false, "https://localhost.evil.example": false, "https://evil.example": false,
+	} {
+		w := get(h, "/map/style", "Origin", origin)
+		got := w.Header().Get("Access-Control-Allow-Origin")
+		if (got == origin && got != "") != may || (!may && got != "") || !strings.Contains(w.Header().Get("Vary"), "Origin") {
+			t.Errorf("%q: %q, vary %q", origin, got, w.Header().Get("Vary"))
+		}
+	}
+}
+
+func TestAllowancePerAddress(t *testing.T) {
+	s, h := withMap(t, 2)
+	now := time.Unix(6000, 0)
+	s.now = func() time.Time { return now }
+	// What is written before our proxies' own entries counts for nothing.
+	for i := range perMinute {
+		who := []string{"203.0.113.7, 10.0.0.1", "198.51.100.1, 203.0.113.7, 10.0.0.1"}[i%2]
+		if w := get(h, "/map/style", "X-Forwarded-For", who); w.Code != 200 {
+			t.Fatalf("request %d: %d", i+1, w.Code)
+		}
+	}
+	if w := get(h, "/map/style", "X-Forwarded-For", "203.0.113.7, 10.0.0.1"); w.Code != 429 || w.Header().Get("Retry-After") == "" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("past the allowance: %d %v", w.Code, w.Header())
+	}
+	if w := get(h, "/map/style", "X-Forwarded-For", "203.0.113.8, 10.0.0.1"); w.Code != 200 {
+		t.Errorf("another address: %d", w.Code)
+	}
+	if w := get(h, "/health"); w.Code != 200 {
+		t.Errorf("health: %d", w.Code)
+	}
+	now = now.Add(time.Minute)
+	if w := get(h, "/map/style", "X-Forwarded-For", "203.0.113.7, 10.0.0.1"); w.Code != 200 || len(s.asked) != 1 {
+		t.Errorf("a minute later: %d, %d addresses held", w.Code, len(s.asked))
+	}
+}
+
+func TestCaller(t *testing.T) {
+	for _, c := range []struct {
+		hops          int
+		fwd, from, is string
+	}{
+		{1, "", "192.0.2.1:99", "192.0.2.1/32"},
+		{1, "", "[::ffff:192.0.2.1]:99", "192.0.2.1/32"},
+		{1, "1.1.1.1, 203.0.113.7", "10.0.0.1:1", "203.0.113.7/32"},
+		{2, "203.0.113.7", "10.0.0.1:1", "203.0.113.7/32"},
+		{1, "2001:db8:1:2:3:4:5:6", "10.0.0.1:1", "2001:db8:1:2::/64"},
+		{1, "nonsense", "10.0.0.1:1", "invalid Prefix"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = c.from
+		if c.fwd != "" {
+			r.Header.Set("X-Forwarded-For", c.fwd)
+		}
+		if got := newServer(c.hops, time.Now).caller(r).String(); got != c.is {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}

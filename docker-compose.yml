@@ -79,11 +79,6 @@ services:
       # {video_id}/{YYYY-MM-DD}/{HHMM}.jpg, pruned to 14 days (+ a daily noon
       # frame for a year).
       SNAPSHOTS_DIR: /app/data/snapshots
-      # The base map the site page's radar is drawn on (DAN-646): one file of
-      # about 4.1 GB that is put on the `basemap` volume by hand (AGENTS.md,
-      # "Base map"). No file: the map operations answer 503, the page shows
-      # its plain radar picture, and nothing else changes.
-      BASEMAP_PATH: ${BASEMAP_PATH:-/app/data/basemap/basemap.pmtiles}
       # How many stills the archive's fast lane (cameras photographed every 1
       # or 5 minutes, DAN-208) fetches at once. The 15-minute lane has its own
       # pool of 4 and is not affected.
@@ -150,7 +145,23 @@ services:
     volumes:
       - uploads:/app/data/uploads
       - snapshots:/app/data/snapshots
-      - basemap:/app/data/basemap:ro
+
+  # ── Weather (public map files for the weather screens) ─────
+  # Domain set in Coolify general tab: https://weather.nationcam.com (port
+  # 8080). Browsers read it directly. On its first start it fetches the map's
+  # data, about 4.1 GB, onto the `basemap` volume by itself; until then the
+  # site page shows its plain radar picture (AGENTS.md, "Base map").
+  weather:
+    build:
+      context: ./weather
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      # Proxies of ours in front of it (nginx, then Coolify's), as for
+      # SITE_PROXY_HOPS: too low and everyone shares one allowance.
+      PROXY_HOPS: ${SITE_PROXY_HOPS:-2}
+    volumes:
+      - basemap:/data
 
   # ── Web (nginx + React SPA) — LEGACY, kept for rollback ───
   # Still built and running, but no longer holds the domain after the P1c

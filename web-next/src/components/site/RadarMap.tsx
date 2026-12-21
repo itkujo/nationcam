@@ -63,8 +63,8 @@ function siteLayers(): Array<LayerSpecification> {
         'text-field': ['get', 'label'],
         'text-font': FONT,
         'text-size': 12,
-        'text-anchor': 'bottom-left',
-        'text-offset': [0.3, -0.2],
+        'text-anchor': 'top-left',
+        'text-offset': [0.3, 0.2],
         'text-allow-overlap': true,
       },
       paint: {
@@ -74,10 +74,25 @@ function siteLayers(): Array<LayerSpecification> {
       },
     },
     {
+      // Nothing to see: it holds the marker's place, so that a town's name
+      // that would be under it moves aside (the style lets it).
+      id: 'site-place',
+      type: 'symbol',
+      source: 'site',
+      layout: {
+        'text-field': '•',
+        'text-font': FONT,
+        'text-size': 14,
+        'text-padding': 2,
+        'text-allow-overlap': true,
+      },
+      paint: { 'text-opacity': 0 },
+    },
+    {
       id: 'site-halo',
       type: 'circle',
       source: 'site',
-      paint: { 'circle-radius': 13, 'circle-color': 'rgba(255, 90, 0, 0.28)' },
+      paint: { 'circle-radius': 11, 'circle-color': 'rgba(255, 90, 0, 0.28)' },
     },
     {
       id: 'site',
@@ -94,12 +109,12 @@ function siteLayers(): Array<LayerSpecification> {
 }
 
 /** The view the card opens on: the rings with some room around them, clear of
- *  the controls, which on a narrow map are stacked along the bottom. */
+ *  the controls, which on a narrow map take the whole of its lower edge. */
 function opening(site: { lat: number; lng: number }, el: HTMLElement | null) {
   const narrow = (el?.clientWidth ?? 0) < 900
   return {
     bounds: viewAround(site, narrow ? 36 : 48),
-    padding: narrow ? { top: 52, bottom: 136, left: 8, right: 8 } : 8,
+    padding: narrow ? { top: 52, bottom: 60, left: 8, right: 8 } : 8,
   }
 }
 
@@ -112,7 +127,8 @@ const mapButton =
  * Radar on a real map (DAN-646): our own base map, NOAA's echoes smoothed
  * over it, the site and its rings, and the last hour as a blended loop.
  * Loaded only when the card comes near the screen, since the map library is
- * large. Everything it asks for is our own address. `onFail` is called when
+ * large. Everything it asks for is ours: this page's own address, and the
+ * weather service for the ground (lib/baseMap.ts). `onFail` is called when
  * the map cannot be drawn here, and the page shows the plain picture instead.
  */
 export default function RadarMap({
@@ -145,6 +161,7 @@ export default function RadarMap({
   const [stopped, setStopped] = useState<string | null>(null)
   // The frame a running loop is on.
   const [passing, setPassing] = useState<string | null>(null)
+  const [onScreen, setOnScreen] = useState(true)
 
   const { site, grid, scale } = radar
   const home = () => {
@@ -154,14 +171,23 @@ export default function RadarMap({
 
   useEffect(() => {
     if (!box.current) return
-    const frames = new RadarFrames<ImageBitmap>(async (url) => {
-      const blob = await fetchPrivateImage(url, await latest.current.getToken())
-      // The pixels are numbers: no colour profile may touch them.
-      return createImageBitmap(blob, {
-        colorSpaceConversion: 'none',
-        premultiplyAlpha: 'none',
-      })
-    }, redraw)
+    const frames = new RadarFrames<ImageBitmap>(
+      async (url) => {
+        const blob = await fetchPrivateImage(
+          url,
+          await latest.current.getToken(),
+        )
+        // The pixels are numbers: no colour profile may touch them.
+        return createImageBitmap(blob, {
+          colorSpaceConversion: 'none',
+          premultiplyAlpha: 'none',
+        })
+      },
+      () => {
+        redraw()
+        layer.current?.changed()
+      },
+    )
 
     let m: MapLibre
     let over = false
@@ -227,6 +253,10 @@ export default function RadarMap({
       }
     })
     m.on('webglcontextlost', fail)
+    const seen = new IntersectionObserver((entries) =>
+      setOnScreen(entries[entries.length - 1].isIntersecting),
+    )
+    seen.observe(box.current)
     // One tile that fails is a gap in the map, not the end of it.
     m.on('error', () => {})
 
@@ -247,6 +277,7 @@ export default function RadarMap({
     return () => {
       over = true
       clearTimeout(timer)
+      seen.disconnect()
       layer.current = null
       map.current = null
       m.remove()
@@ -280,7 +311,8 @@ export default function RadarMap({
   }, [playing, settled, ready.length])
 
   useEffect(() => {
-    if (!running || stale) return
+    // Scrolled out of sight, it stands still, and goes on when it is back.
+    if (!running || stale || !onScreen) return
     const urls = readyKey.split(',')
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     let began: number | null = null
@@ -294,7 +326,7 @@ export default function RadarMap({
       frame = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(frame)
-  }, [running, readyKey, stale])
+  }, [running, readyKey, stale, onScreen])
 
   // What the map shows when no loop runs. A frame on its way leaves the last
   // one up and says so: an empty map would read as "no rain".
@@ -394,9 +426,9 @@ export default function RadarMap({
           </div>
         </div>
 
-        <div className="absolute inset-x-3 bottom-3 z-10 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
           <div
-            className={`${chip} flex items-center gap-3 py-1.5 pr-4 pl-1.5 lg:w-[420px]`}
+            className={`${chip} pointer-events-auto flex w-full items-center gap-3 py-0.5 pr-4 pl-0.5 lg:w-[420px] lg:py-1.5 lg:pl-1.5`}
           >
             <button
               type="button"
@@ -435,10 +467,14 @@ export default function RadarMap({
               }}
             />
           </div>
-          <div className={`${chip} px-3 py-2 lg:w-[300px]`}>
+          <div className={`${chip} hidden w-[300px] px-3 py-2 lg:block`}>
             <RadarMapLegend scale={scale} gradient={legend} />
           </div>
         </div>
+      </div>
+      {/* A small map keeps its whole height for the weather. */}
+      <div className="mt-2 rounded-lg bg-[#191d24] px-3 py-2 lg:hidden">
+        <RadarMapLegend scale={scale} gradient={legend} />
       </div>
       <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-label">
         <span>

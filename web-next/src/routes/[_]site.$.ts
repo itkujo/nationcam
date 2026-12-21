@@ -51,18 +51,6 @@ async function forward({ request }: { request: Request }): Promise<Response> {
     const value = upstream.headers.get(name)
     if (value) headers.set(name, value)
   }
-  // Map tiles and letters are large and come uncompressed from the API
-  // (DAN-646); nothing else forwarded here is.
-  if (path.startsWith('/catalogue/map/') && upstream.ok && upstream.body) {
-    headers.set('vary', 'Accept-Encoding')
-    if (/\bgzip\b/.test(request.headers.get('accept-encoding') ?? '')) {
-      headers.set('content-encoding', 'gzip')
-      return new Response(
-        upstream.body.pipeThrough(new CompressionStream('gzip')),
-        { status: upstream.status, headers },
-      )
-    }
-  }
   return new Response(upstream.body, { status: upstream.status, headers })
 }
 

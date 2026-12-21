@@ -6,9 +6,10 @@ import { RING_MILES } from '@/lib/siteHistory'
 
 type Scale = SiteRadarMap['scale']
 
-/** How long one picture takes to become the next, and how long the newest
- *  stays before the loop starts over. */
-export const FADE_MS = 420
+/** How long one picture takes to become the next (an hour, some thirty of
+ *  them, in five seconds), and how long the newest stays before the loop
+ *  starts over. */
+export const FADE_MS = 170
 export const REST_MS = 1600
 
 /**
@@ -147,7 +148,7 @@ export function ringShapes(site: { lat: number; lng: number }) {
         properties: { miles, label: `${miles} mi` },
         geometry: {
           type: 'Point' as const,
-          coordinates: placeAt(site, miles, 45),
+          coordinates: placeAt(site, miles, 135),
         },
       },
     ]),

@@ -502,7 +502,7 @@ describe('public reads', () => {
     }
   })
 
-  it('reads the radar map as the member and the base map as the website', async () => {
+  it('reads the radar map as the member', async () => {
     const answer = { data: [{ time: T, url: '/api/v1/x.png' }] }
     routes['GET /v1/locations/7/radar/map'] = () => answer
     expect(await api.fetchSiteRadarMap(7, 'tok')).toEqual(answer)
@@ -512,27 +512,6 @@ describe('public reads', () => {
     await expect(api.fetchSiteRadarMap(7, 'tok')).rejects.toMatchObject({
       status: 404,
     })
-
-    vi.stubGlobal('window', { location: { origin: 'https://nationcam.test' } })
-    const path = 'GET /v1/catalogue/map/style'
-    routes[path] = () => ({
-      version: 8,
-      glyphs: 'glyphs/{fontstack}/{range}',
-      sources: { base: { type: 'vector', tiles: ['tiles/ab/{z}/{x}/{y}'] } },
-      layers: [],
-    })
-    calls = []
-    const style = await api.fetchMapStyle()
-    expect(style.sources.base).toMatchObject({
-      tiles: [
-        'https://nationcam.test/_site/catalogue/map/tiles/ab/{z}/{x}/{y}',
-      ],
-    })
-    // Nothing about the location or the member goes with it.
-    expect(calls[0].headers.get('authorization')).toBe(SITE)
-    expect(calls[0].search).toBe('')
-    routes[path] = () => v1err(503, 'unavailable', 'no map')
-    await expect(api.fetchMapStyle()).rejects.toMatchObject({ status: 503 })
   })
 
   it('fall back to no panel and no alerts for a member', async () => {

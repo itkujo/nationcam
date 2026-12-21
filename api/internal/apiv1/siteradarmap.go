@@ -67,8 +67,8 @@ func registerSiteRadarMap(api huma.API, d Deps, what, who string) {
 		Method:      http.MethodGet,
 		Path:        "/locations/{location_id}/radar/map",
 		Summary:     "Get the last hour's weather radar over a wide area around one of an account's locations, for a map",
-		Description: "The frames of a loop, the area they cover (at least 200 miles from the location to each side where NOAA's mosaic reaches that far), how to read an echo strength from a pixel, and the colours to draw them in. " +
-			"Every frame covers the same area, so a map drawn from them can be panned and zoomed without asking for more. The ground to draw it on is `get-map-style`." + what + who,
+		Description: "The frames of a loop, about two minutes apart, the area they cover (at least 200 miles from the location to each side where NOAA's mosaic reaches that far), how to read an echo strength from a pixel, and the colours to draw them in. " +
+			"Every frame covers the same area, so a map drawn from them can be panned and zoomed without asking for more." + what + who,
 		Tags:     []string{tagSite},
 		Security: requires(scopeReadWeather),
 	}, func(ctx context.Context, in *locationPath) (*siteRadarMapOutput, error) {
@@ -83,7 +83,7 @@ func registerSiteRadarMap(api huma.API, d Deps, what, who string) {
 		if err != nil {
 			return nil, radarFail(ctx, err)
 		}
-		times, err := d.Radar.Frames(ctx, site.Lat, site.Lng)
+		times, err := d.Radar.MapFrames(ctx, site.Lat, site.Lng)
 		if err != nil {
 			return nil, radarFail(ctx, err)
 		}
@@ -111,7 +111,7 @@ func registerSiteRadarMap(api huma.API, d Deps, what, who string) {
 		Summary:     "Get one frame of the wide weather radar around one of an account's locations",
 		Description: "Echo strengths as a grey PNG, not a picture to look at: `grid` in `get-location-radar-map` says what area it covers and what a pixel's value means. " +
 			"North is up and pixels are even in latitude and longitude (EPSG:4326), a hundred to a degree. 0 is no echo, which includes places no radar sees (behind mountains, far from a radar). " +
-			"Use the `url` from the list; any other time answers 404. Calls count towards the credential's requests a minute like any other; a loop is about 13." + what + who,
+			"Use the `url` from the list; any other time answers 404. Calls count towards the credential's requests a minute like any other; a loop is about 31." + what + who,
 		Tags:      []string{tagSite},
 		Security:  requires(scopeReadWeather),
 		Responses: pngResponse("The echo strengths, as a grey PNG"),

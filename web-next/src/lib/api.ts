@@ -1,4 +1,3 @@
-import type { StyleSpecification } from 'maplibre-gl'
 import type { Coordinates, PlaceDetails, Suggestion } from './locationLookup'
 import type { StaffAnalyticsReport } from '@/lib/analytics'
 import type { Projection } from '@/lib/dewarp/projection'
@@ -119,7 +118,6 @@ import type {
   V1WeatherDays,
 } from '@/lib/v1/shapes'
 import { trackEvent } from '@/lib/analytics'
-import { STYLE_PATH, resolveStyle } from '@/lib/baseMap'
 import {
   API_BASE,
   ApiV1Error,
@@ -539,19 +537,6 @@ export async function fetchSiteRadarMap(
   token?: string | null,
 ): Promise<SiteRadarMap> {
   return v1<SiteRadarMap>('GET', `/locations/${locationId}/radar/map`, token)
-}
-
-/**
- * The style of our own base map (DAN-646), its addresses made whole and all
- * ours (`resolveStyle` refuses any other). It says nothing about a location,
- * so it is read as the website, like the tiles after it. Throws when the
- * server has no map data (503).
- */
-export async function fetchMapStyle(): Promise<StyleSpecification> {
-  return resolveStyle(
-    await catalogue<StyleSpecification>(STYLE_PATH),
-    `${window.location.origin}/_site${STYLE_PATH}`,
-  )
 }
 
 /** NWS alerts in force at one of the caller's locations; `[]` on any failure. */

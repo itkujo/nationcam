@@ -133,8 +133,7 @@ func mcpTools(api huma.API) ([]*mcpTool, error) {
 			}
 			// An operation that takes no credential is not for a person or a
 			// script (the payment provider's webhook): never a tool.
-			// The base map's style is for a map renderer, not for either.
-			if file || op.OperationID == "get-map-style" || op.OperationID == "" || len(op.Security) == 0 {
+			if file || op.OperationID == "" || len(op.Security) == 0 {
 				continue
 			}
 			t := &mcpTool{

@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"sync"
 	"time"
 )
@@ -54,7 +55,24 @@ func MapArea(lat, lng float64) (Cell, error) {
 	return Cell{}, ErrNoCoverage
 }
 
-// MapPicture is the area's echo strengths at one of the times Frames gave: a
+// MapFrames lists the times of the map's loop, oldest first: every picture
+// NOAA has of the last Window, about two minutes apart. The plain pictures
+// make do with one every Step.
+func (s *Service) MapFrames(ctx context.Context, lat, lng float64) ([]time.Time, error) {
+	area, err := MapArea(lat, lng)
+	if err != nil {
+		return nil, err
+	}
+	times, err := s.times(ctx, area.Region)
+	if err != nil {
+		return nil, err
+	}
+	from := times[len(times)-1].Add(-Window)
+	i, _ := slices.BinarySearchFunc(times, from, time.Time.Compare)
+	return times[i:], nil
+}
+
+// MapPicture is the area's echo strengths at one of the times MapFrames gave: a
 // grey PNG of PixelsPerDegree pixels a degree both ways, north up.
 func (s *Service) MapPicture(ctx context.Context, lat, lng float64, at time.Time) ([]byte, error) {
 	area, err := MapArea(lat, lng)
@@ -163,11 +181,12 @@ type MapShade struct {
 // MapScale is how the map colours echo strengths: straight between the marks,
 // nothing below the first. The order is the one people know from weather maps
 // (blue and green for light, yellow and orange for heavy, red and violet for
-// severe), quieter than NOAA's own, and light rain lets the map through. The
-// numbers mean what NOAA's mean: only the paint is ours.
+// severe), quieter than NOAA's own. Light rain lets the map through, but is
+// bright enough to be seen over dark water. The numbers mean what NOAA's
+// mean: only the paint is ours.
 var MapScale = []MapShade{
-	{5, "#3d6f96", 0}, {10, "#3f7fa6", 0.38}, {15, "#3f97ad", 0.52}, {20, "#3faa92", 0.62},
-	{25, "#49b071", 0.7}, {30, "#7fba55", 0.76}, {35, "#d3c451", 0.82}, {40, "#eaa445", 0.86},
+	{5, "#6fb4e0", 0}, {10, "#62b2e2", 0.55}, {15, "#4cbcd2", 0.66}, {20, "#42c0a0", 0.72},
+	{25, "#4fbd78", 0.76}, {30, "#84c257", 0.79}, {35, "#d3c451", 0.82}, {40, "#eaa445", 0.86},
 	{45, "#e67a3c", 0.88}, {50, "#d6493f", 0.9}, {55, "#b52f5c", 0.92}, {60, "#a03c9c", 0.94},
 	{65, "#b978d6", 0.95}, {70, "#e6c9f5", 0.95},
 }

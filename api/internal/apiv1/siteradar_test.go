@@ -105,7 +105,7 @@ func TestRadarMap(t *testing.T) {
 		}
 		got := decode[answer](t, rec.Body.Bytes())
 		b := got.Grid.Bounds
-		if len(got.Data) < 12 || !got.Data[len(got.Data)-1].Time.Equal(src.At[60]) || got.Source != radar.Credit || len(got.Scale) != len(radar.MapScale) ||
+		if len(got.Data) != 31 || !got.Data[len(got.Data)-1].Time.Equal(src.At[60]) || got.Source != radar.Credit || len(got.Scale) != len(radar.MapScale) ||
 			got.Grid.FloorDBZ != radar.MapFloorDBZ || got.Grid.StepDBZ != radar.MapStepDBZ ||
 			got.Grid.WidthPx != (b.East-b.West)*radar.PixelsPerDegree || got.Grid.HeightPx != (b.North-b.South)*radar.PixelsPerDegree ||
 			got.Site.Lat <= float64(b.South) || got.Site.Lat >= float64(b.North) || got.Site.Lng <= float64(b.West) || got.Site.Lng >= float64(b.East) {

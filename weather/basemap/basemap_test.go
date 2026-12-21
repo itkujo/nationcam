@@ -37,6 +37,15 @@ func testTiles() map[Address][]byte {
 	return tiles
 }
 
+// unpacked is Tile with the tile's own words.
+func unpacked(m *Map, z, x, y int) (string, error) {
+	b, err := m.Tile(z, x, y)
+	if err == nil {
+		b, err = Unpack(b)
+	}
+	return string(b), err
+}
+
 func TestTile(t *testing.T) {
 	m, err := NewFake(testTiles(), [4]float64{-180, -85, 180, 85})
 	if err != nil {
@@ -46,7 +55,7 @@ func TestTile(t *testing.T) {
 		t.Errorf("zooms %d to %d", lo, hi)
 	}
 	for at, want := range testTiles() {
-		if b, err := m.Tile(at.Z, at.X, at.Y); err != nil || string(b) != string(want) {
+		if b, err := unpacked(m, at.Z, at.X, at.Y); err != nil || b != string(want) {
 			t.Fatalf("%v: %q %v", at, b, err)
 		}
 	}
@@ -68,7 +77,7 @@ func TestTileFromMany(t *testing.T) {
 		wg.Go(func() {
 			for i := range span * span {
 				x, y := (i*7+n)%span, i/span
-				if b, err := m.Tile(6, x, y); err != nil || string(b) != fmt.Sprintf("tile %d %d", x, y) {
+				if b, err := unpacked(m, 6, x, y); err != nil || b != fmt.Sprintf("tile %d %d", x, y) {
 					t.Errorf("%d %d: %q %v", x, y, b, err)
 					return
 				}
@@ -225,7 +234,7 @@ func TestGlyphs(t *testing.T) {
 	}
 }
 
-// region.geojson is what the owner cuts the map by (AGENTS.md, "Base map").
+// region.geojson is what the map is cut out by (../fetch.go).
 func TestRegionHoldsTheCountry(t *testing.T) {
 	raw, err := os.ReadFile("region.geojson")
 	if err != nil {

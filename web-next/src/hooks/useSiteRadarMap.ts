@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { SiteRadarMap } from '@/lib/types'
-import { fetchMapStyle, fetchSiteRadarMap } from '@/lib/api'
+import { fetchSiteRadarMap } from '@/lib/api'
+import { fetchMapStyle } from '@/lib/baseMap'
 import { startPoll } from '@/lib/poll'
 
 /** NOAA puts out a picture about every two minutes. */
@@ -20,8 +21,8 @@ export interface SiteRadarMapData {
 /**
  * Which radar card the site page shows (DAN-646). Undefined until that is
  * known. `picture` is the plain picture card, and means the map cannot be
- * had: no WebGL here, no map data on the server, no radar for a map, or the
- * map would not draw. The picture card then says why, or shows nothing, by
+ * had: no WebGL here, no base map to be had, no radar for a map, or the map
+ * would not draw. The picture card then says why, or shows nothing, by
  * its own rules.
  */
 export function useSiteRadarMap(

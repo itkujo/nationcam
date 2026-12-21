@@ -34,7 +34,7 @@ Browser ──▶ overwatch.nationcam.com ──▶ the same web-next app on a s
                                         (see "Overwatch address")
 ```
 
-### Services (Docker Compose — 5 total)
+### Services (Docker Compose — 6 total)
 
 | Service    | Image / Build            | Purpose                          | Port  |
 | ---------- | ------------------------ | -------------------------------- | ----- |
@@ -42,6 +42,7 @@ Browser ──▶ overwatch.nationcam.com ──▶ the same web-next app on a s
 | `redis`    | redis:7-alpine           | Response cache (5-min TTL)        | 6379  |
 | `api`      | ./api (Go, built)        | Custom REST API                   | 8080  |
 | `web-next` | ./web-next (Node/Nitro)  | SSR frontend + /api/ proxy        | 3000  |
+| `weather`  | ./weather (Go, built)    | Base map, weather.nationcam.com   | 8080  |
 | `web`      | ./web (nginx + SPA)      | Legacy SPA — rollback target only | 80    |
 
 **Cutover / rollback.** The domain `https://nationcam.com` lives on `web-next`.
@@ -187,6 +188,7 @@ Coolify variable in the second column.
 - `web-next`: `https://nationcam.com` (port 3000), and `https://overwatch.nationcam.com`
   as a second domain on the same service (see "Overwatch address")
 - `web`: no domain — legacy SPA kept only as a rollback target
+- `weather`: `https://weather.nationcam.com` (port 8080), see "Base map"
 - `api`: `https://api.nationcam.com` (optional — the frontend reaches the API via the same-origin `/api/*` proxy)
 
 Logto is deployed as a separate Coolify service with its own domains:
@@ -232,9 +234,6 @@ STREAM_SECRETS_KEY=             # openssl rand -hex 32 (64 hexadecimal character
 
 # Optional — snapshot archive location (docker-compose mounts the `snapshots` volume here)
 SNAPSHOTS_DIR=/app/data/snapshots
-
-# Optional — the base map's data (docker-compose mounts the `basemap` volume here; see "Base map")
-BASEMAP_PATH=/app/data/basemap/basemap.pmtiles   # no file or empty: map operations 503, the radar card shows its plain picture
 
 # Optional — how many stills the archive's fast lane (cameras photographed every
 # 1 or 5 minutes, DAN-208) fetches at once; the 15-minute lane keeps its own 4
@@ -429,7 +428,6 @@ new-nationcam/                        # Repo root
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
       places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake; refresh.go re-fetches stored coordinates (DAN-636)
       radar/                          # Weather radar around a location (DAN-641): the Source interface, noaa.go (the only NOAA map server code), the Service (grid cells, cache, backoff), a Fake
-      basemap/                        # Our own base map (DAN-646): the PMTiles reader, style.json, glyphs/, region.geojson (what to cut out)
       mail/                           # Sending mail (DAN-593): the Sender interface, jmap.go (the only JMAP code), the Queue, templates/, a Fake
       people/                         # What signed-in people are called (DAN-593): from the token or OIDC userinfo into the people table
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
@@ -473,6 +471,7 @@ new-nationcam/                        # Repo root
         lightning.go                  # GET /sublocations/{slug}/lightning
         alerts.go                     # GET /sublocations/{slug}/alerts
         sitefeed.go                   # sitePoint, strikes, and the by-id feed behind /v1 site conditions — DAN-588
+  weather/                            # The weather service (DAN-646): own module, serves the base map; see "Base map"
   web/                                # React SPA
     package.json
     Dockerfile                        # Multi-stage: npm build → nginx serve
@@ -2596,10 +2595,11 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
   layer's own published legend (`noaa_legend.png`). A picture in which more than
   2% of the echoes are in colours the legend lacks is refused (503): NOAA would
   have changed its colours.
-- **Smoothed first, coloured after** (`components/site/radarLayer.ts`, a WebGL
+- **Smoothed first, coloured last** (`components/site/radarLayer.ts`, a WebGL
   layer), so a colour on the map is always the legend's colour for a strength.
-  Smoothing may move a value by 5 dBZ at most. A fade between two pictures is
-  between their colours. The palette (`radar.MapScale`) is ours; the numbers mean
+  Smoothing may move a value by 5 dBZ at most. A frame is smoothed once, into a
+  finer texture kept for the one or two frames on show; between two frames their
+  strengths are mixed, then coloured. The palette (`radar.MapScale`) is ours; the numbers mean
   what NOAA's mean, and `radarMap.test.ts` and `mapview_test.go` hold both ends.
 - **Operations** (`apiv1/siteradarmap.go`, `read:weather`, through
   `siteLocation`): `get-location-radar-map`, `get-location-radar-map-frame`.
@@ -2614,16 +2614,24 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
   a `.then(ok, failed)` from its own loading errors.
 - Wheel zoom takes Ctrl (two fingers on a phone), so the page scrolls past the
   map. The newest frame loads first; the hour only on Play or when scrubbed.
+- **The hour is every picture NOAA has of it** (`MapFrames`), one about every two
+  minutes, so about 31: 2.4 MB with a lot of rain about, on phones too, but only
+  for someone who presses Play. The loop stops while the map is off screen.
+- NOAA is asked for `image/png`, not the smaller `image/png8`: that one merges
+  neighbouring colours, and some strengths then read half a dBZ off.
 - MapLibre's stylesheet sets `position: relative` on the element it is given:
   size that element with `h-full`, not `absolute inset-0`.
 
 ### Base map
 
 DAN-646. A dark, quiet map of the United States and its territories that we
-serve ourselves, for any page. Nobody else is asked for anything, so nobody
-learns where a private site is. **Do not add a source, sprite, font or tile
-address of another host to it.** `TestStyleAsksNobodyElse` and `resolveStyle`
-(`web-next/src/lib/baseMap.ts`) refuse one.
+serve ourselves, for any page, from the **weather service** (`weather/`,
+https://weather.nationcam.com): a small Go program of its own, standard library
+only, no database, nothing secret. It is meant to hold other public weather data
+later. Nobody else is asked for anything, so nobody learns where a private site
+is. **Do not add a source, sprite, font or tile address of another host to the
+map.** `TestStyleAsksNobodyElse` and `resolveStyle` (`web-next/src/lib/baseMap.ts`)
+refuse one.
 
 - **Data**: Protomaps' daily basemap build (vector tiles, PMTiles), made from
   OpenStreetMap. Read on the publishers' pages 2026-12-21: distributed as a
@@ -2636,55 +2644,44 @@ address of another host to it.** `TestStyleAsksNobodyElse` and `resolveStyle`
   region: zoom 10 0.4 GB, 11 0.8, 12 1.8, **13 4.1**, 14 8.6, 15 18.4. Zoom 13
   has residential streets, and the library draws it larger from there; each
   level more doubles the file for detail a radar does not need.
-- **`internal/basemap`**: `pmtiles.go` reads the archive (our own reader, no
-  dependency; it refuses a file cut short), `basemap.go` the tiles, style and
-  letters, `style.json` the drawing. The numbers of a tile are only compared
-  with the archive's index and never become a path. A tile's address holds a
-  hash of the file's header, so a browser keeps a tile for 30 days and a new
-  file has new addresses.
-- **Operations** (`apiv1/basemap.go`, tag Catalogue, any credential):
-  `get-map-style`, `get-map-tile`, `get-map-glyphs`. Their own allowance, 3000 a
-  minute per caller (`metaMapRate`). The site reads them through `/_site`, which
-  gzips them for the browser.
-- **Off** (`BASEMAP_PATH` empty, or no usable file): one info line at boot, 503,
-  and the picture card. The file is opened once, at boot.
-- **Put it on the server, or bring it up to date** (once or twice a year is
-  plenty; needs 4.1 GB free, twice that for an update; the running api keeps the
-  old file until it is restarted):
+- **It fetches its own map file** (`fetch.go`). With no `/data/basemap.pmtiles` on
+  the `basemap` volume it cuts our area (`basemap/region.geojson`) out of the
+  newest daily build in the background, with Protomaps' own `pmtiles` program
+  (copied into the image from their pinned image: simpler than the library, and
+  no dependency). About 4.1 GB. The file is written under another name, checked
+  and only then renamed, and is served at once, with no restart. A failed try is
+  one log line and is tried again after 15 minutes, then less often, up to 6
+  hours apart. Until there is a map the addresses answer 503 and the site page
+  shows the picture card.
+- **To bring the map up to date** (once or twice a year is plenty): delete the
+  file and restart the service. There is no map until the new one is in.
 
-```bash
-# On the Docker host. 1. The stack's prefix: what stands before "_snapshots".
-docker volume ls --format '{{.Name}}' | grep '_snapshots$'
-P=<that prefix>
+  ```bash
+  docker exec <weather container> rm /data/basemap.pmtiles
+  docker restart <weather container>   # its log says "map: serving" when done
+  ```
 
-# 2. The volume, as Compose would make it. Skip this if it exists already.
-docker volume create --label com.docker.compose.project=$P \
-  --label com.docker.compose.volume=basemap ${P}_basemap
-
-# 3. The area to cut out (the same as api/internal/basemap/region.geojson).
-mkdir -p /tmp/basemap && cat > /tmp/basemap/region.geojson <<'JSON'
-{"type":"MultiPolygon","coordinates":[[[[-126,48.4],[-125.2,39.8],[-121.5,33.6],[-118,32],[-115,32],[-111,30.7],[-107,31.1],[-103,28.3],[-100,25.7],[-96.5,25.4],[-94,28.5],[-88,28.5],[-84,24.2],[-81.5,23.9],[-79.3,25],[-79,31.5],[-74.8,35],[-73,39.8],[-69.5,41],[-65.9,44.2],[-66,47.6],[-69,48],[-71.2,45.7],[-76,45.2],[-78.8,43.9],[-81.8,43.5],[-82,46.3],[-84,47.2],[-88.5,48.9],[-94,49.3],[-95.5,49.9],[-123.5,49.6],[-125.8,49.6],[-126,48.4]]],[[[-173,64.2],[-170,58],[-180,53],[-180,50.8],[-170,51.5],[-157,55],[-150,58],[-140,58.8],[-134.5,54.2],[-129.5,54.2],[-129.2,55.8],[-133.5,59.6],[-140,60.8],[-140,71.5],[-170,72],[-173,64.2]]],[[[-160.9,18.6],[-154.5,18.6],[-154.5,22.6],[-160.9,22.6],[-160.9,18.6]]],[[[-68.2,17.4],[-64.3,17.4],[-64.3,18.8],[-68.2,18.8],[-68.2,17.4]]],[[[144.4,13],[146.2,13],[146.2,15.5],[144.4,15.5],[144.4,13]]],[[[-171.2,-14.7],[-169.2,-14.7],[-169.2,-13.9],[-171.2,-13.9],[-171.2,-14.7]]]]}
-JSON
-
-# 4. Cut it out of a daily build. Builds are kept for about a week: DAY is
-#    yesterday's date. About 4.1 GB is downloaded.
-DAY=$(date -u -d yesterday +%Y%m%d)
-docker run --rm -v ${P}_basemap:/data -v /tmp/basemap:/in:ro \
-  protomaps/go-pmtiles:v1.31.2 extract \
-  https://build.protomaps.com/$DAY.pmtiles /data/new.pmtiles \
-  --region=/in/region.geojson --maxzoom=13
-
-# 5. Look at the size (about 4.1 GB), then put it in place.
-docker run --rm -v ${P}_basemap:/data alpine:3.21 \
-  sh -c 'ls -l /data && mv /data/new.pmtiles /data/basemap.pmtiles'
-
-# 6. Restart the api (or deploy). Its log says "base map is on".
-```
-
+- **Addresses**, open to anyone, `GET` only: `/map/style`,
+  `/map/tiles/{build}/{z}/{x}/{y}`, `/map/glyphs/{font}/{range}`, and `/health`
+  (200 while it runs; `"map"` is `ready` or `fetching`). `{build}` is a hash of the
+  file's header, so a browser keeps a tile for 30 days and a new file has new
+  addresses. Browsers may read them from nationcam.com, www, overwatch and
+  localhost (`server.go`). 3000 requests a minute per address.
+- **`basemap/`**: `pmtiles.go` reads the archive (our own reader; it refuses a file
+  cut short), `basemap.go` the tiles, style and letters, `style.json` the drawing.
+  The numbers of a tile are only compared with the archive's index and never
+  become a path.
+- **Settings**, all with defaults: `PORT`, `HOST`, `PROXY_HOPS` (compose passes
+  `SITE_PROXY_HOPS`; it decides whose address the limit counts), `MAP_FILE`,
+  `MAP_REGION`, `MAP_MAX_ZOOM`.
+- **The website** knows the service's address in one place, `WEATHER_ORIGIN` in
+  `lib/baseMap.ts`. In development `VITE_WEATHER_ORIGIN=http://localhost:5647`
+  points it at a local one. The browser asks the service directly, without
+  credentials. No answer: the picture card.
 - **Left out**: the Aleutians west of 180°, where no radar reaches either.
-- **Tests**: `internal/basemap/basemap_test.go` (reader, refused files, glyph
-  names, the style, the region against 38 places), `apiv1/basemap_test.go`,
-  `cmd/server/basemap_test.go`, `web-next/src/lib/baseMap.test.ts`,
+- **Tests**: `go test ./...` in `weather/`, and the CI job `weather`, which also
+  builds the image and, when `weather/` changed, has it fetch a small map for
+  real (`check_container.sh`). `web-next/src/lib/baseMap.test.ts`,
   `radarMap.test.ts`, `radarFrames.test.ts`.
 
 ### Conditions on frames
