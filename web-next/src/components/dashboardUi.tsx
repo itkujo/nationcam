@@ -516,16 +516,18 @@ export function FormField({
   onChange,
   placeholder,
   type = 'text',
+  hint,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
-  type?: 'text' | 'number' | 'date' | 'url'
+  type?: 'text' | 'number' | 'date' | 'url' | 'email'
+  hint?: string
 }) {
   const id = useId()
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} hint={hint}>
       <Input
         id={id}
         type={type}

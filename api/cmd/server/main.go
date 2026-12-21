@@ -23,6 +23,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/lightning"
 	"github.com/brandon-relentnet/nationcam/api/internal/logtoadmin"
 	"github.com/brandon-relentnet/nationcam/api/internal/middleware"
+	"github.com/brandon-relentnet/nationcam/api/internal/people"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
 	dbschema "github.com/brandon-relentnet/nationcam/api/sql"
 	"github.com/getsentry/sentry-go"
@@ -237,7 +238,11 @@ func run() error {
 
 	addresses := addressLookup(cfg.GoogleMapsKey)
 
-	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses)
+	// ── Mail (DAN-593, optional) ───────────────────────────────────
+	// nil unless MAIL_JMAP_URL, MAIL_FROM and a credential are set.
+	mailQueue := newMail(cfg, db.New(pool))
+
+	router := handler.NewRouter(pool, redisCache, auth, cfg.CORSOrigins, rc, cfg.StreamerAPIKey, proxyExtraHosts, cfg.AzuracastURL, uploadsDir, snapshots, logtoAdminClient, cfg.OpsAPIKey, lightningStore, cfg.SiteAPIKey, cfg.SiteRateLimit, cfg.LegacyRoutes, archiveStats, archiveUsage, payments, billingReturnOrigin(cfg.BillingReturnOrigin), weatherRecorderHealth(recorder), weatherBackfill(recorder), analyticsSvc, addresses, mailQueue, people.New(db.New(pool), cfg.AuthIssuer))
 
 	// ── Snapshot archive job ───────────────────────────────────────
 	// One watermarked still per active camera every 15 minutes (every 1 or 5
@@ -293,6 +298,17 @@ func run() error {
 	// Delivers events /api/v1 queued in webhook_deliveries. It stops with
 	// ctx; a delivery cut off mid-send is retried after its lease runs out.
 	go (&webhooks.Sender{Q: db.New(pool), Client: webhooks.SafeClient()}).Run(ctx)
+
+	// ── Mail queue (DAN-593) ───────────────────────────────────────
+	// Sends in the background. When ctx is done it marks what is still
+	// waiting as interrupted in the log; mailDone lets shutdown wait for that.
+	mailDone := make(chan struct{})
+	go func() {
+		defer close(mailDone)
+		if mailQueue.Ready() {
+			mailQueue.Run(ctx)
+		}
+	}()
 
 	// ── Billing job (DAN-627) ──────────────────────────────────────
 	// Once an hour: invoice accounts whose paid period ended go past due,
@@ -416,6 +432,11 @@ func run() error {
 	case <-lightningDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("lightning job did not stop in time")
+	}
+	select {
+	case <-mailDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("mail queue did not stop in time")
 	}
 	return err
 }

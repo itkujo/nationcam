@@ -1,0 +1,13 @@
+You're invited to join {{plain .Account}} on NationCam
+
+You've been invited to join {{plain .Account}} on NationCam, {{if .Admin}}to manage its cameras, locations and people{{else}}to watch its cameras{{end}}.
+
+Accept the invitation:
+{{.Link}}
+
+The link works once, until {{day .Expires}} (UTC). Don't forward it: whoever opens it first and signs in joins the account.
+
+If you weren't expecting this, you can ignore it. Nothing happens unless the link is used.
+
+NationCam
+https://nationcam.com

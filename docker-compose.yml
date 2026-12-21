@@ -124,6 +124,16 @@ services:
       STRIPE_PRICES: ${STRIPE_PRICES:-}
       STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
       BILLING_RETURN_ORIGIN: ${BILLING_RETURN_ORIGIN:-https://nationcam.com}
+      # Mail through NationCam's own mail server over JMAP (DAN-593). The URL,
+      # the sender and a credential (a token, or a user and an app password)
+      # are all needed; with any unset, invitations are links to copy and
+      # nothing else changes. See AGENTS.md, "Mail and member names".
+      MAIL_JMAP_URL: ${MAIL_JMAP_URL:-}
+      MAIL_JMAP_TOKEN: ${MAIL_JMAP_TOKEN:-}
+      MAIL_JMAP_USER: ${MAIL_JMAP_USER:-}
+      MAIL_JMAP_PASSWORD: ${MAIL_JMAP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_PUBLIC_ORIGIN: ${MAIL_PUBLIC_ORIGIN:-https://nationcam.com}
       # Self-hosted Umami analytics reader (optional; powers /admin Analytics tab)
       UMAMI_API_URL: ${UMAMI_API_URL:-}
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}

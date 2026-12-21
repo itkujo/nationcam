@@ -284,6 +284,17 @@ STRIPE_PRICES=essential=price_...,pro=price_...,premium=price_...
 STRIPE_AUTOMATIC_TAX=false      # true adds Stripe Tax to checkout
 BILLING_RETURN_ORIGIN=https://nationcam.com
                                 # where a customer returns after paying; an https origin, never from the request
+
+# Optional — mail through NationCam's own Stalwart server over JMAP (DAN-593, see "Mail and
+# member names"), api only, read at runtime. Shipped unset: one info line at boot names what is
+# missing, invitations are links to copy, and nothing else changes.
+MAIL_JMAP_URL=                  # the mail server, e.g. https://mail.example.com (https; http for localhost only)
+MAIL_JMAP_TOKEN=                # a Stalwart API key; or, instead, the two below:
+MAIL_JMAP_USER=                 # the mailbox's account name
+MAIL_JMAP_PASSWORD=             # an app password of it, never its own password
+MAIL_FROM=                      # "NationCam <hello@example.com>"; the account must have this as an identity
+MAIL_PUBLIC_ORIGIN=https://nationcam.com
+                                # what links in a message start with; never taken from the request
 ```
 
 **First deploy steps:**
@@ -376,6 +387,7 @@ new-nationcam/                        # Repo root
         review.sql                    # Admin review queue + reject cascade — DAN-39
         accounts.sql                  # Accounts, members, picks, invites, ownership moves — DAN-381
         siteweather.sql               # Weather recording: who is recorded, samples, alerts, placements — DAN-587; latest stored readings — DAN-588
+        mail.sql                      # Mail log, its limits, people's names and emails — DAN-593
         google_places.sql             # Coordinates that came from Google: what is due, refresh, the staff list — DAN-636
     internal/
       config/config.go                # Env var loading
@@ -406,6 +418,8 @@ new-nationcam/                        # Repo root
         fake.go                       # In-memory Provider for tests
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
       places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake; refresh.go re-fetches stored coordinates (DAN-636)
+      mail/                           # Sending mail (DAN-593): the Sender interface, jmap.go (the only JMAP code), the Queue, templates/, a Fake
+      people/                         # What signed-in people are called (DAN-593): from the token or OIDC userinfo into the people table
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
         model.go                      # Reading, sources, kinds, gap reasons, Precedence, EffectiveSources (the licence rule)
         link.go                       # Link: a photo's time → the stored conditions of where the camera stood (pure); LocalInstant
@@ -536,6 +550,8 @@ Tables (no users table — Logto handles authentication; accounts reference Logt
 - **site_alerts**: (`sublocation_id`, `source`, `alert_id`) primary key, `event`, `severity`, `headline`, `onset`, `ends`, `first_seen_at`, `last_seen_at` — NWS products seen in force at a recorded location
 - **camera_placements**: (`video_id`, `from_at`) primary key, `sublocation_id`, `to_at` (NULL = still there; one open row per camera) — which recorded location a camera stood at, and when
 - **site_days**: (`sublocation_id`, `day`, `source`) primary key, `timezone`, `rain_in`, `rain_hours`, `max_wind_mph`, `max_gust_mph`, `min_temp_f`, `max_temp_f`, `lightning_alert_min`, `lightning_caution_min` (on the `goes-glm` row), `samples`, `expected_samples`, `rain_samples`, `rain_expected` (the rain rule's own coverage, in the table since it was first deployed; 0 of 0 reads as rain unknown), `alerts` (JSONB), `computed_at` — one source's summary of a closed local day, written by the recorder's day-close pass (DAN-577 step 4, see "Site history and weather days"); never deleted, replaced only by a summary of at least as many samples
+- **mail_log** (DAN-593): one row per message this server was asked to send: `mail_id`, `template`, `recipient`, `recipient_key` (the mailbox the limit counts by), `account_id` (nullable FK, `ON DELETE SET NULL`), `triggered_by`, `status` (`queued` | `sent` | `failed`), `reason` (a fixed word), `attempts`, `created_at`, `updated_at`, `sent_at`. Never what the message said, a token or a link
+- **people** (DAN-593): `user_id` (primary key: the NationCam user id members are stored under), `name`, `email`, `updated_at` — what a signed-in person's provider calls them. Display only
 - **site_weather_meta** (DAN-587): `sublocation_id` (primary key, no foreign key), `timezone` (IANA), `nws_station_id`, `nws_station_mi`, `looked_up_at`, `alerts_checked_at` (when the NWS alerts were last fetched for it and what they listed was stored, a fetch that found none included; never set by a fetch that failed or was not made), `updated_at` — what the recorder found out about a location; no row until it has. Deliberately not columns on `sublocations`: the recorder never writes a location's row, so `sublocations.updated_at` (in public responses) does not move
 - Also from DAN-587: `accounts.weather_day_rules` (`JSONB`, NULL = defaults) — the account's weather-day rules, read and set since DAN-577 step 4
 - **submissions**: `submission_id`, `name`, `email`, `message` (readable summary, always kept), `kind` (`construction` | `free-camera` | `camera` from /contact | default `contact`), `handled`, `company`, `phone`, `site_city`, `site_state` (all `TEXT NOT NULL DEFAULT ''`), `details` (`JSONB NOT NULL DEFAULT '{}'` — a flat object of readable per-form answers, DAN-226), `created_at`; index on `(kind, created_at DESC)`. The DAN-226 `ALTER ... ADD COLUMN IF NOT EXISTS` statements sit right after the table in its own schema.sql section (the "Column additions" section runs before the table exists on a fresh DB). Old rows keep the empty defaults.
@@ -891,8 +907,9 @@ v1's `camera`/`location` shapes become them.
     under them: Google requires it off a map.
 - **Members and invites** (`MembersPanel.tsx`, admins of that account, or a
   NationCam admin): the list from `GET /accounts/{id}/members` shows each
-  member by Logto `sub` only (names would need the Logto management
-  connection) with role and "All cameras" / "N picked cameras"; the edit
+  member by name with their email under it, else by email, else by user id
+  (`memberLabel` in `lib/members.ts`; an id means the person has not used the
+  API since DAN-593 shipped) with role and "All cameras" / "N picked cameras"; the edit
   dialog sets role, "can watch every camera" and, for a restricted viewer, a
   checkbox picker of **that account's** cameras (from the dashboard's camera lists) via `PUT /accounts/{id}/members/{user_id}`; remove is
   `DELETE` on another member (the caller's own row has no remove — "Leave
@@ -901,7 +918,11 @@ v1's `camera`/`location` shapes become them.
   (`POST /accounts/{id}/invites`) reveals the link once,
   `${origin}/invite#t=<token>` — the token is in the URL **fragment**, never
   the query string, lives only in component state (never stored, gone on
-  "Done"), with copy button and the 7-day, single-use note.
+  "Done"), with copy button and the 7-day, single-use note. When
+  `fetchMailEnabled` (`GET /mail/config`; any failure reads as no) says the
+  API can send mail, the form has an optional email field and the button reads
+  "Send invitation"; the result then says where it went and still shows the
+  link.
 - **`/invite`** (`routes/invite.tsx`, `ssr:false`) — accepting a link
   (DAN-382). On mount it reads `#t=` (`lib/inviteToken.ts`), parks the token
   in `sessionStorage` (`nc_invite_token`) and strips the fragment from the
@@ -1042,7 +1063,9 @@ v1's `camera`/`location` shapes become them.
     with `invite`). The dialog then shows the invite link once
     (`components/InviteLinkBox.tsx`, the same `${origin}/invite#t=<token>`
     box and copy button the Members panel uses; the token lives only in
-    component state). Staff are not added to the account. The older "Create
+    component state), and an optional email for that person has the API send
+    it too (offered as in the Members panel). Staff are not added to the
+    account. The older "Create
     Account" form (name + first admin user id) is unchanged.
   - **State column and filter** (`AccountsPanel.tsx`): each row shows
     `BillingStatePill` (`ownerUi.tsx`) and the date that matters next
@@ -2992,6 +3015,85 @@ types or where they stand is in no URL and no request log. The contract is
   queries), `lib/locationLookup.test.ts`, `lib/v1/mappers.test.ts` and
   `lib/api.test.ts` in `web-next`.
 
+### Mail and member names
+
+DAN-593. The API sends mail through NationCam's own Stalwart server over JMAP
+(RFC 8620, 8621; the owner's decision: not SMTP, not a sending service). The
+first message is the emailed invitation. **It ships switched off, and no real
+mail server was available when it was written**: it is verified against
+`httptest` servers that answer in the RFCs' shapes. What only the first real
+send can show is listed at the end.
+
+- **The seam** is `mail.Sender` (`internal/mail`), shaped like
+  `places.Provider`: `jmap.go` is the only file that knows JMAP, with its own
+  `http.Client`; `fake.go` is for tests. It calls the host of `MAIL_JMAP_URL`
+  and no other: a redirect is followed only on that host, and of the address
+  the server gives for its API only the path is used. A send reads the
+  session, identity and drafts folder (kept until something is refused), then
+  makes the message and submits it in one request; the server's own copy is
+  removed after sending, because it can hold an invitation link.
+- **Never in the way.** An operation calls `Queue.Reserve` inside its own
+  transaction (writes the message, checks the limits, inserts the `mail_log`
+  row) and `Queue.Dispatch` after the commit; `Queue.Run` sends one at a time
+  in the background. A failure that can pass (`unreachable`, `busy`,
+  `bad_answer`) is tried four times over about 20 minutes; any other fails at
+  once. Nothing about sending reaches the request that caused it.
+- **Messages wait in memory, not in the database**, because an invitation's
+  token is stored nowhere but as a hash. So a restart loses what was waiting:
+  those rows become `failed` / `interrupted` (at shutdown, or by a sweep after
+  2 hours), and the invitation is made again by hand.
+- **`mail_log`** holds recipient, template, account, who set it off, status, a
+  fixed reason word and times; never the message, a token or a link, and never
+  a word of the mail server's (that goes to the process log, without the
+  recipient). `sent` means our server accepted it, not that it was delivered.
+  Staff read it at `list-sent-mail`, `GET /v1/staff/mail`; nothing prunes it.
+- **Limits** are on the template (`mail.Invite` in `template.go`): in 24 hours,
+  20 per account, 20 per person or token, 3 per mailbox (`+tags` and case
+  ignored), counted under advisory locks in the caller's transaction. Over one
+  is 429 and nothing is made: no invitation either.
+- **Not set up** (`newMail` in `cmd/server/mail.go`): `MAIL_JMAP_URL`,
+  `MAIL_FROM` and a credential are all needed. A nil `*mail.Queue` is "off"
+  and safe to ask. `get-mail-config` says so, `email` on an invite is a 503
+  (`unavailable`), and an invite without one is exactly as before. A setting
+  that cannot be used is one ERROR naming it, never its value.
+- **Adding a message** (submission alerts, customer alerts, the digest): a
+  template pair in `internal/mail/templates/` (`.txt` and `.html`; the first
+  line of the text one is the subject), a `Template` with its `Limits` in
+  `template.go`, then Reserve and Dispatch. Nothing in the sender, the queue
+  or the table changes. Text a customer typed goes in as a value, never as
+  markup, and through the `plain` function so that mail programs do not turn it into a
+  link.
+- **Names.** `internal/people`: when someone uses `/v1` with a sign-in, the
+  `name` and `email` claims of their validated token are stored under
+  `mw.UserID`; when the token lacks one, the provider's standard OIDC userinfo
+  address (from discovery, on the issuer's own host) is asked in the background with that
+  person's own bearer, and its answer is used only if its `sub` is the
+  token's. Once a day per person per server; a failure is tried again after an
+  hour and never affects the request. No management API, any provider.
+- **Who sees them**: `list-account-members` and the answer of
+  `update-account-member`, so the account's admins, NationCam staff and the
+  account's tokens with `read:members`. No public, Catalogue or webhook
+  payload carries a name or an email. They are what a person's provider says,
+  for display: **never decide anything by them**, the user id is the identity.
+- **Credential.** In Stalwart make a mailbox for NationCam with the `MAIL_FROM`
+  address, and in it an API key (`MAIL_JMAP_TOKEN`) or an app password, limited
+  (permissions mode "Replace") to: `authenticate`, `emailSend`,
+  `jmapIdentityGet`, `jmapMailboxGet`, `jmapEmailGet`, `jmapEmailCreate`,
+  `jmapEmailDestroy`, `jmapEmailSubmissionCreate`. An expiry and an allowed-IP
+  list are worth setting.
+- **Only the first real send can show**: that those permissions are enough;
+  that the account has an identity for `MAIL_FROM` (else `misconfigured`); how
+  the server words its limits; and that mail is delivered, which needs SPF,
+  DKIM and DMARC for the `MAIL_FROM` domain.
+- **Rollback** is redeploying the previous image: two new tables it does not
+  read, no changed column. Deploy order: api, then web-next.
+- **Tests**: `internal/mail` (the client, retries, limits, wording),
+  `internal/people`, `apiv1/mail_test.go`, `cmd/server/mail_test.go`,
+  `middleware` (`TestPersonFromToken`), `sql/mail_test.go` and
+  `handler/mail_db_test.go` (sign-in to emailed link to named member, through
+  the real router) with `TEST_DATABASE_URL`; `web-next/src/lib/members.test.ts`,
+  `api.test.ts`, `v1/mappers.test.ts`.
+
 ### Still source (cameras on an outside stream)
 
 A camera that is not on our streaming server (an outside HLS stream, such as a
@@ -3207,7 +3309,8 @@ payments" below), through the same guarded paths.
   `hold_ends_at` undoes it. Every such edit writes its ledger row (a
   shortened hold with `confirm_end_hold: true` in the detail).
 - **Notices** go through `billing.Notifier`. Today that is `LogNotifier`: a
-  ledger row and a log line, no mail.
+  ledger row and a log line, no mail. (The API can send mail since DAN-593;
+  a notifier that does would add a template and use the same queue.)
 - **Rollback fails open and deletes nothing extra.** The previous image reads
   only `plan`, so while rolled back a frozen account is viewable and captured
   again, and a frozen or ended account's photos follow its plan's rule (never

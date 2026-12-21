@@ -286,3 +286,34 @@ func TestRequireUser(t *testing.T) {
 		t.Error("IsAdmin disagrees with the scope claim")
 	}
 }
+
+// Authenticate notes what the token calls its holder. The claims are only for
+// display, so odd ones are left out and never cost the person their sign-in.
+func TestPersonFromToken(t *testing.T) {
+	auth, signer, done := testIssuer(t)
+	defer done()
+	for name, tc := range map[string]struct {
+		claims map[string]any
+		want   Person
+	}{
+		"both":  {map[string]any{"name": "Dana Reyes", "email": "dana@example.net"}, Person{"u1", "Dana Reyes", "dana@example.net"}},
+		"none":  {nil, Person{Subject: "u1"}},
+		"wrong": {map[string]any{"name": 7, "email": map[string]any{"x": 1}}, Person{Subject: "u1"}},
+	} {
+		claims := map[string]any{"iss": auth.issuer, "aud": "https://api.nationcam.com", "sub": "u1", "exp": time.Now().Add(time.Hour).Unix()}
+		for k, v := range tc.claims {
+			claims[k] = v
+		}
+		var got Person
+		h := auth.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = PersonOf(r.Context()) }))
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+signToken(t, signer, claims))
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if got != tc.want {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+	}
+	if PersonOf(context.Background()) != (Person{}) {
+		t.Error("someone is known without a token")
+	}
+}
