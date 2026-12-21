@@ -6,13 +6,14 @@ import {
   Info,
   LayoutGrid,
   MapPin,
+  Pencil,
   Receipt,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { MyAccount, OwnerSublocation, OwnerVideo } from '@/lib/types'
 import type { DashboardView } from '@/lib/dashboardNav'
 import Button, { buttonClasses } from '@/components/Button'
-import { ModalShell } from '@/components/dashboardUi'
+import { FormField, ModalShell } from '@/components/dashboardUi'
 import MyLocationsPanel from '@/components/owner/MyLocationsPanel'
 import MyCamerasPanel from '@/components/owner/MyCamerasPanel'
 import MembersPanel from '@/components/owner/MembersPanel'
@@ -23,11 +24,16 @@ import {
   StatusPill,
 } from '@/components/owner/ownerUi'
 import { WorkspaceHeader } from '@/components/owner/Workspace'
-import { removeAccountMember } from '@/lib/api'
+import { removeAccountMember, renameMyAccount } from '@/lib/api'
 import { formatDay, retentionShort } from '@/lib/plans'
 import { isBilled } from '@/lib/billing'
 import { isPayingAccount, isUnpaidAccount } from '@/lib/onboarding'
-import { accountName, administers, overviewFigures } from '@/lib/dashboardNav'
+import {
+  accountCard,
+  accountName,
+  administers,
+  overviewFigures,
+} from '@/lib/dashboardNav'
 import { useAuth } from '@/hooks/useAuth'
 
 /* ════════════════════════════════════════════════
@@ -59,6 +65,8 @@ export default function AccountSection({
   loadError,
   onChanged,
   openCreate,
+  elsewhere = [],
+  onOpenAccount,
 }: {
   account: MyAccount | null
   view: DashboardView
@@ -75,6 +83,10 @@ export default function AccountSection({
   loadError: string | null
   /** Re-fetch accounts, cameras and locations after a write. */
   onChanged: () => Promise<void>
+  /** Other accounts that hold cameras, when this one holds none
+   *  (`camerasElsewhere`). */
+  elsewhere?: Array<MyAccount>
+  onOpenAccount?: (id: number) => void
   /** Bumped by the "Add camera" shortcut. */
   openCreate: number
 }) {
@@ -118,6 +130,11 @@ export default function AccountSection({
         .join(' · ')
     : ''
 
+  const [renaming, setRenaming] = useState(false)
+  // A company's own admin edits its name; a personal account is always
+  // "Personal" and a viewer changes nothing.
+  const canRename = account !== null && isAdmin && !account.personal
+
   const header = (
     <WorkspaceHeader
       eyebrow="My NationCam"
@@ -142,17 +159,28 @@ export default function AccountSection({
         </>
       }
       actions={
-        account !== null &&
-        isBilled(account.billing.state) && (
-          <Link
-            to="/dashboard/billing/$accountId"
-            params={{ accountId: String(account.account_id) }}
-            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
-          >
-            <Receipt size={14} />
-            Billing
-          </Link>
-        )
+        <>
+          {canRename && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setRenaming(true)}
+            >
+              <Pencil size={14} />
+              Rename
+            </Button>
+          )}
+          {account !== null && isBilled(account.billing.state) && (
+            <Link
+              to="/dashboard/billing/$accountId"
+              params={{ accountId: String(account.account_id) }}
+              className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+            >
+              <Receipt size={14} />
+              Billing
+            </Link>
+          )}
+        </>
       }
     />
   )
@@ -244,7 +272,21 @@ export default function AccountSection({
   return (
     <section aria-label={`${name} account`}>
       {header}
+      {view === 'overview' && elsewhere.length > 0 && onOpenAccount && (
+        <CamerasElsewhere accounts={elsewhere} onOpen={onOpenAccount} />
+      )}
       {body}
+      {renaming && account !== null && (
+        <RenameAccountDialog
+          accountId={account.account_id}
+          current={account.name}
+          onDone={async () => {
+            setRenaming(false)
+            await onChanged()
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      )}
     </section>
   )
 }
@@ -572,6 +614,110 @@ function HowReviewWorks() {
         know what to change.
       </p>
     </div>
+  )
+}
+
+/* ──── Your cameras are in another account ──── */
+
+export function CamerasElsewhere({
+  accounts,
+  onOpen,
+}: {
+  accounts: Array<MyAccount>
+  onOpen: (id: number) => void
+}) {
+  return (
+    <div
+      data-testid="cameras-elsewhere"
+      className="mb-8 space-y-2 rounded-md border border-accent/40 bg-accent/10 p-4"
+    >
+      {accounts.map((a) => {
+        const c = accountCard(a)
+        return (
+          <div
+            key={a.account_id}
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
+            <p className="mb-0 text-sm text-text">
+              <span className="font-semibold">
+                Your cameras are in {c.name}
+              </span>{' '}
+              <span className="text-subtext1">({c.counts})</span>
+            </p>
+            <Button size="sm" onClick={() => onOpen(a.account_id)}>
+              Open {c.name}
+              <ArrowRight size={14} />
+            </Button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ──── Rename ──── */
+
+export function RenameAccountDialog({
+  accountId,
+  current,
+  onDone,
+  onCancel,
+}: {
+  accountId: number
+  current: string
+  onDone: () => Promise<void>
+  onCancel: () => void
+}) {
+  const { getToken } = useAuth()
+  const [name, setName] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await renameMyAccount(accountId, name.trim(), await getToken())
+      await onDone()
+    } catch (err) {
+      // The API's own words: blank, too long, a viewer, a personal account.
+      setError(err instanceof Error ? err.message : 'Failed to rename.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ModalShell title="Rename company" onClose={onCancel}>
+      <form onSubmit={save}>
+        <FormField label="Company name" value={name} onChange={setName} />
+        {error && (
+          <p
+            role="alert"
+            className="my-4 rounded-r-md border-l-2 border-live bg-live-glow px-3 py-2 text-sm font-medium text-text"
+          >
+            {error}
+          </p>
+        )}
+        <div className="mt-4 flex gap-3">
+          <Button
+            variant="secondary"
+            onClick={onCancel}
+            disabled={busy}
+            className="flex-1"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={busy || name.trim() === ''}
+            className="flex-1"
+          >
+            {busy ? 'Saving...' : 'Save'}
+          </Button>
+        </div>
+      </form>
+    </ModalShell>
   )
 }
 

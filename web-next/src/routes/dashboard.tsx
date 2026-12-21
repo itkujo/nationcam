@@ -8,10 +8,13 @@ import { fetchMe, fetchMySublocations, fetchMyVideos } from '@/lib/api'
 import {
   accountFromSearch,
   accountName,
+  camerasElsewhere,
   dashboardPhase,
   identityKey,
   leaveTargetFor,
+  loadDashboardAccount,
   pickAccount,
+  saveDashboardAccount,
   searchForView,
   sortAccounts,
   viewFor,
@@ -141,7 +144,7 @@ function DashboardContent({ userName }: { userName: string | null }) {
   }, [])
 
   const sorted = sortAccounts(accounts)
-  const account = pickAccount(sorted, search.account)
+  const account = pickAccount(sorted, search.account, loadDashboardAccount())
   const view = viewFor(account, viewFromSearch(search.view))
   // Back/Forward or the switcher showing another account drops the confirm.
   const leaving = leaveTargetFor(leaveTarget, account)
@@ -155,14 +158,10 @@ function DashboardContent({ userName }: { userName: string | null }) {
     if (leaveTarget !== null && leaving === null) setLeaveTarget(null)
   }, [leaveTarget, leaving])
 
+  // The address always names the account in view, so Back/Forward and a
+  // shared link land on the same one whatever this browser remembers.
   const go = (next: DashboardView, accountId = account?.account_id) =>
-    navigate({
-      search: searchForView(
-        next,
-        // The first account is the bare address.
-        accountId === sorted.at(0)?.account_id ? undefined : accountId,
-      ),
-    })
+    navigate({ search: searchForView(next, accountId) })
 
   const phase = dashboardPhase({ loaded, loadError })
   if (phase === 'loading')
@@ -205,6 +204,7 @@ function DashboardContent({ userName }: { userName: string | null }) {
       counts={{ cameras: shownCameras, sites: shownSites }}
       onAccount={(id) => {
         setOpenCreate(0)
+        saveDashboardAccount(id)
         // A view the next account does not have (Team for a viewer) is not
         // carried over in the address.
         go(viewFor(sorted.find((a) => a.account_id === id) ?? null, view), id)
@@ -251,6 +251,11 @@ function DashboardContent({ userName }: { userName: string | null }) {
         loadError={loadError}
         onChanged={loadAll}
         openCreate={openCreate}
+        elsewhere={camerasElsewhere(sorted, account)}
+        onOpenAccount={(id) => {
+          saveDashboardAccount(id)
+          go('overview', id)
+        }}
       />
 
       {leaving !== null && me?.user_id && (

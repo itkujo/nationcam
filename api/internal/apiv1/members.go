@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -53,8 +54,8 @@ type Account struct {
 	Personal      bool   `json:"personal" doc:"A person's own account, made for them the first time they add a location"`
 	Role          string `json:"role,omitempty" enum:"admin,viewer" doc:"The signed-in person's role in it; absent for a token and for staff who are not members"`
 	AllCameras    bool   `json:"all_cameras" doc:"Whether the caller sees every camera of the account; false only for a restricted viewer"`
-	LocationCount int32  `json:"location_count"`
-	CameraCount   int32  `json:"camera_count"`
+	LocationCount int32  `json:"location_count" doc:"Locations the account holds, in any status. One list answers this for every account, so an interface can show all of a person's accounts at once"`
+	CameraCount   int32  `json:"camera_count" doc:"Cameras the account holds, in any status (a restricted viewer is still told the account's total here; the camera list is what they may open)"`
 	// Limits are plans.Creating's answer for the account.
 	Limits *AccountLimits `json:"limits,omitempty" doc:"How many cameras the account may hold and add: the number its plan covers when it is billed for a number of cameras, otherwise the fixed limit. Absent when it has no bound"`
 	Plan   *AccountPlan   `json:"plan,omitempty" doc:"The plan the account is on and what it gives; absent with no plan. Only NationCam staff change it"`
@@ -79,6 +80,47 @@ func accountLimits(c plans.Creation) *AccountLimits {
 }
 
 type accountOutput struct{ Body Account }
+
+type updateAccountInput struct {
+	AccountID int32 `path:"account_id" minimum:"1" doc:"The account"`
+	Body      struct {
+		Name string `json:"name" minLength:"1" maxLength:"120" doc:"The company's new name"`
+	}
+}
+
+// cleanAccountName is the one rule for an account's name, for the staff
+// rename and the account admin's: trimmed, not blank. The 120-character
+// ceiling is the schema's.
+func cleanAccountName(ctx context.Context, raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return "", invalid(ctx, "body.name", "must not be blank")
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		return "", invalid(ctx, "body.name", "must be at most 120 characters")
+	}
+	return name, nil
+}
+
+// refusePersonalRename is the 409 for a personal account. Call it with the
+// account locked.
+func refusePersonalRename(ctx context.Context, q Store, id int32) error {
+	cur, err := q.GetAccountV1(ctx, id)
+	if err != nil {
+		return fail(ctx, http.StatusInternalServerError, "account lookup failed", err)
+	}
+	if cur.Personal {
+		return fail(ctx, http.StatusConflict, `a personal account cannot be renamed: it is shown as "Personal" to its user`)
+	}
+	return nil
+}
+
+func renameAccount(ctx context.Context, q Store, id int32, name string) error {
+	if _, err := q.RenameAccount(ctx, db.RenameAccountParams{AccountID: id, Name: name}); err != nil {
+		return fail(ctx, http.StatusInternalServerError, "account update failed", err)
+	}
+	return nil
+}
 
 // Member is one person in an account.
 type Member struct {
@@ -337,6 +379,64 @@ func registerMembers(api huma.API, d Deps) {
 			out.Body.Data = append(out.Body.Data, acct)
 		}
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-account",
+		Method:      http.MethodPatch,
+		Path:        "/accounts/{account_id}",
+		Summary:     "Rename your company account",
+		Description: "An admin of a company account renames it: `name`, 1 to 120 characters once trimmed. Nothing else about the account changes here (its plan, billing and photo retention are NationCam's to set). " +
+			"A personal account cannot be renamed (409): it is always shown as \"Personal\". A viewer gets 403, and a non-member the same 404 as for an account that does not exist. " +
+			"Signed-in people only: an account token cannot rename its account. NationCam staff use the staff operation. No webhook event is sent: no event carries an account's name.",
+		Tags:     []string{"Accounts"},
+		Security: requires(),
+		Metadata: map[string]any{"session_only": true},
+	}, func(ctx context.Context, in *updateAccountInput) (*accountOutput, error) {
+		p := caller(ctx)
+		if p.Kind != "session" {
+			return nil, fail(ctx, http.StatusForbidden, "an account is renamed by a signed-in admin of it, not by a token")
+		}
+		if err := mayManage(ctx, store, in.AccountID, "only an admin of this account can rename it"); err != nil {
+			return nil, err
+		}
+		name, err := cleanAccountName(ctx, in.Body.Name)
+		if err != nil {
+			return nil, err
+		}
+		// Same transaction shape as the staff rename: the row is locked, then
+		// checked, then written.
+		err = d.Tx(ctx, func(q Store) error {
+			if _, err := q.LockAccount(ctx, in.AccountID); isNotFound(err) {
+				return fail(ctx, http.StatusNotFound, "account not found")
+			} else if err != nil {
+				return fail(ctx, http.StatusInternalServerError, "account lock failed", err)
+			}
+			if err := refusePersonalRename(ctx, q, in.AccountID); err != nil {
+				return err
+			}
+			return renameAccount(ctx, q, in.AccountID, name)
+		})
+		if err != nil {
+			return nil, err
+		}
+		a, err := store.GetAccountV1(ctx, in.AccountID)
+		if err != nil {
+			return nil, fail(ctx, http.StatusInternalServerError, "account lookup failed", err)
+		}
+		acct := Account{ID: a.AccountID, Name: a.Name, Personal: a.Personal, Role: "admin",
+			AllCameras: true, LocationCount: a.SublocationCount, CameraCount: a.VideoCount}
+		if !p.Admin {
+			if mem, err := store.GetAccountMember(ctx, db.GetAccountMemberParams{AccountID: in.AccountID, UserID: p.UserID}); err == nil {
+				acct.Role, acct.AllCameras = mem.Role, mem.AllCameras
+			}
+		} else {
+			acct.Role = ""
+		}
+		if err := d.planOf(ctx, store, a.AccountID, &acct); err != nil {
+			return nil, err
+		}
+		return &accountOutput{Body: acct}, nil
 	})
 
 	huma.Register(api, huma.Operation{

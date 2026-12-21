@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -393,5 +395,56 @@ func TestInvites(t *testing.T) {
 		if s, _ := invite(tc.headers, tc.account, tc.body); s != tc.status {
 			t.Errorf("invite, %s: %d, want %d", name, s, tc.status)
 		}
+	}
+}
+
+// DAN-639: an admin of a company account renames it; nothing else changes.
+func TestAccountAdminRenamesTheCompany(t *testing.T) {
+	h, _, store := testRouterWithStore(t)
+	seedCameras(store)
+	tok := mustCreate(t, h, "read:members", "write:members", "write:locations").Token
+	patch := func(headers map[string]string, id int, body any) *httptest.ResponseRecorder {
+		return call(t, h, http.MethodPatch, fmt.Sprintf("/v1/accounts/%d", id), headers, body)
+	}
+
+	rec := patch(as("alice"), 1, map[string]any{"name": "  Harbour Works  "})
+	got := decode[Account](t, rec.Body.Bytes())
+	if rec.Code != 200 || got.Name != "Harbour Works" || got.Role != "admin" || got.ID != 1 {
+		t.Fatalf("admin rename: %d %s", rec.Code, rec.Body.String())
+	}
+	if store.names[1] != "Harbour Works" {
+		t.Errorf("stored name = %q", store.names[1])
+	}
+	// The staff rename follows the same rules, so the two cannot drift.
+	for _, body := range []map[string]any{{"name": " "}, {"name": strings.Repeat("x", 121)}, {}} {
+		if s := patch(as("alice"), 1, body).Code; s != 422 {
+			t.Errorf("admin %v: %d, want 422", body, s)
+		}
+		if body["name"] != nil {
+			if s := call(t, h, http.MethodPatch, "/v1/staff/accounts/1", staff(), body).Code; s != 422 {
+				t.Errorf("staff %v: %d, want 422", body, s)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		headers map[string]string
+		id      int
+		status  int
+	}{
+		"viewer":     {as("victor"), 1, 403},
+		"outsider":   {as("bob"), 1, 404},
+		"token":      {bearer(tok), 1, 403},
+		"unknown id": {staff(), 99, 404},
+		"staff":      {staff(), 1, 200},
+		"nobody":     {nil, 1, 401},
+	} {
+		if s := patch(tc.headers, tc.id, map[string]any{"name": "Docks"}).Code; s != tc.status {
+			t.Errorf("%s: %d, want %d", name, s, tc.status)
+		}
+	}
+	// A personal account keeps its name.
+	store.personal = map[int32]bool{1: true}
+	if s := patch(as("alice"), 1, map[string]any{"name": "Mine"}).Code; s != 409 {
+		t.Errorf("personal: %d, want 409", s)
 	}
 }

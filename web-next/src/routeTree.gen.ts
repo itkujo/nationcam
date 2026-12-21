@@ -28,6 +28,7 @@ import { Route as SiteSplatRouteImport } from './routes/[_]site.$'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as CamerasNewRouteImport } from './routes/cameras.new'
 import { Route as CamerasPopularRouteImport } from './routes/cameras.popular'
+import { Route as DashboardAccountsRouteImport } from './routes/dashboard_.accounts'
 import { Route as DashboardCommandCenterRouteImport } from './routes/dashboard_.command-center'
 import { Route as DashboardOverwatchRouteImport } from './routes/dashboard_.overwatch'
 import { Route as DashboardStartRouteImport } from './routes/dashboard_.start'
@@ -139,6 +140,11 @@ const CamerasPopularRoute = CamerasPopularRouteImport.update({
   path: '/cameras/popular',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardAccountsRoute = DashboardAccountsRouteImport.update({
+  id: '/dashboard_/accounts',
+  path: '/dashboard/accounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardCommandCenterRoute = DashboardCommandCenterRouteImport.update({
   id: '/dashboard_/command-center',
   path: '/dashboard/command-center',
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/cameras/new': typeof CamerasNewRoute
   '/cameras/popular': typeof CamerasPopularRoute
+  '/dashboard/accounts': typeof DashboardAccountsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
   '/dashboard/overwatch': typeof DashboardOverwatchRoute
   '/dashboard/start': typeof DashboardStartRoute
@@ -278,6 +285,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/cameras/new': typeof CamerasNewRoute
   '/cameras/popular': typeof CamerasPopularRoute
+  '/dashboard/accounts': typeof DashboardAccountsRoute
   '/dashboard/command-center': typeof DashboardCommandCenterRoute
   '/dashboard/overwatch': typeof DashboardOverwatchRoute
   '/dashboard/start': typeof DashboardStartRoute
@@ -315,6 +323,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/cameras/new': typeof CamerasNewRoute
   '/cameras/popular': typeof CamerasPopularRoute
+  '/dashboard_/accounts': typeof DashboardAccountsRoute
   '/dashboard_/command-center': typeof DashboardCommandCenterRoute
   '/dashboard_/overwatch': typeof DashboardOverwatchRoute
   '/dashboard_/start': typeof DashboardStartRoute
@@ -353,6 +362,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/cameras/new'
     | '/cameras/popular'
+    | '/dashboard/accounts'
     | '/dashboard/command-center'
     | '/dashboard/overwatch'
     | '/dashboard/start'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/cameras/new'
     | '/cameras/popular'
+    | '/dashboard/accounts'
     | '/dashboard/command-center'
     | '/dashboard/overwatch'
     | '/dashboard/start'
@@ -425,6 +436,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/cameras/new'
     | '/cameras/popular'
+    | '/dashboard_/accounts'
     | '/dashboard_/command-center'
     | '/dashboard_/overwatch'
     | '/dashboard_/start'
@@ -462,6 +474,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   CamerasNewRoute: typeof CamerasNewRoute
   CamerasPopularRoute: typeof CamerasPopularRoute
+  DashboardAccountsRoute: typeof DashboardAccountsRoute
   DashboardCommandCenterRoute: typeof DashboardCommandCenterRoute
   DashboardOverwatchRoute: typeof DashboardOverwatchRoute
   DashboardStartRoute: typeof DashboardStartRoute
@@ -614,6 +627,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CamerasPopularRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard_/accounts': {
+      id: '/dashboard_/accounts'
+      path: '/dashboard/accounts'
+      fullPath: '/dashboard/accounts'
+      preLoaderRoute: typeof DashboardAccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard_/command-center': {
       id: '/dashboard_/command-center'
       path: '/dashboard/command-center'
@@ -742,6 +762,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   CamerasNewRoute: CamerasNewRoute,
   CamerasPopularRoute: CamerasPopularRoute,
+  DashboardAccountsRoute: DashboardAccountsRoute,
   DashboardCommandCenterRoute: DashboardCommandCenterRoute,
   DashboardOverwatchRoute: DashboardOverwatchRoute,
   DashboardStartRoute: DashboardStartRoute,

@@ -1,4 +1,4 @@
-import type { OwnerVideo } from '@/lib/types'
+import type { OwnerVideo, VideoState } from '@/lib/types'
 
 /**
  * Pure helpers for the Overwatch wall (DAN-207): layout sizes, grouping
@@ -128,4 +128,56 @@ export function startLive(
 ): Array<number> {
   const next = [...live.filter((x) => x !== id), id]
   return next.length > max ? next.slice(next.length - max) : next
+}
+
+/* ── What a tile says, and the header's count of it ── */
+
+/** Whether a started player is really showing pictures. */
+export type Playback = 'connecting' | 'playing' | 'failed'
+
+/**
+ * The one rule for a tile's badge: Frozen for a frozen camera; Live while
+ * its player runs and frames come; Unavailable while a started player
+ * shows nothing; otherwise what the status poll says (which is `unknown`,
+ * drawn as no badge, for a camera the API cannot ask about, such as one
+ * with no stream id).
+ */
+export function tileState(t: {
+  frozen: boolean
+  isLive: boolean
+  playback: Playback
+  state: VideoState | undefined
+}): string {
+  if (t.frozen) return 'frozen'
+  if (t.isLive && t.playback === 'playing') return 'playing'
+  if (t.isLive && t.playback === 'failed') return 'unavailable'
+  return t.state ?? 'unknown'
+}
+
+/** True for the badges that mean the camera is up: Live and Online. */
+export function isOnlineBadge(badge: string): boolean {
+  return badge === 'playing' || badge === 'live'
+}
+
+/**
+ * The header's "N online": the cameras whose tile is badged Live or Online,
+ * by the same `tileState` the tiles use, so the header can never disagree
+ * with what the wall shows.
+ */
+export function countOnline(
+  cameras: Array<OwnerVideo>,
+  states: ReadonlyMap<number, VideoState>,
+  playbacks: ReadonlyMap<number, Playback>,
+  liveIds: ReadonlyArray<number>,
+): number {
+  return cameras.filter((c) =>
+    isOnlineBadge(
+      tileState({
+        frozen: c.service === 'frozen',
+        isLive: liveIds.includes(c.video_id),
+        playback: playbacks.get(c.video_id) ?? 'connecting',
+        state: states.get(c.video_id),
+      }),
+    ),
+  ).length
 }

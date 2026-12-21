@@ -1018,6 +1018,21 @@ paying is hidden unless `self_serve` is true.
 
 ## Self-serve accounts and the review rule
 
+- **`GET /accounts` carries what an accounts overview needs** (DAN-639):
+  each account has `location_count`, `camera_count`, `role`, `plan` and
+  `billing`, from one query for the whole list (no per-account calls), so
+  the dashboard's "Your accounts" page, its "your cameras are in Test Com"
+  pointer and its default account all read this one answer, as a token or the
+  AI connector can.
+- **`PATCH /accounts/{account_id}`** (`update-account`, tag Accounts, sign-in
+  only, DAN-639): `{ name }` renames a company account. An admin of the
+  account (or staff) may; a viewer gets 403, a non-member the 404 an unknown
+  id gets, a personal account 409, a token 403 (a token holds no scope for
+  it). The name is trimmed, 1 to 120 characters (422 otherwise), the same
+  rule as the staff rename (`PATCH /staff/accounts/{id}`), which shares its
+  code. Only the name; plan, billing and retention stay staff-only. No
+  webhook event: none carries an account's name. Answers the account as
+  `GET /accounts` lists it.
 - **`POST /accounts`** (`create-company-account`, tag Accounts, sign-in only:
   a token gets 403). `{ name }` (1 to 120 characters after trimming) → 201
   with the account as `GET /accounts` lists it, the caller its `admin`.

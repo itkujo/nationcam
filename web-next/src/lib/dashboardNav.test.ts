@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { BillingState, MyAccount } from '@/lib/types'
 import {
+  accountCard,
   accountFromSearch,
   accountName,
+  camerasElsewhere,
   dashboardNav,
   dashboardPhase,
   identityKey,
@@ -81,6 +83,68 @@ describe('accounts', () => {
     expect(pickAccount(sorted, 2)?.account_id).toBe(2)
     expect(pickAccount(sorted, 99)?.account_id).toBe(1)
     expect(pickAccount([], 2)).toBeNull()
+  })
+
+  it('defaults to the remembered account, then cameras, then locations', () => {
+    const withCams = account({ account_id: 2, name: 'Beta', video_count: 1 })
+    const withSites = account({
+      account_id: 3,
+      name: 'Alpha',
+      sublocation_count: 2,
+    })
+    const sorted = sortAccounts([withCams, withSites, personal])
+    // The address wins over everything.
+    expect(pickAccount(sorted, 1, 3)?.account_id).toBe(1)
+    // Remembered, while the caller still belongs to it.
+    expect(pickAccount(sorted, undefined, 3)?.account_id).toBe(3)
+    expect(pickAccount(sorted, undefined, 99)?.account_id).toBe(2)
+    // First with cameras, so a paying company beats an empty Personal.
+    expect(pickAccount(sorted, undefined)?.account_id).toBe(2)
+    // Then first with locations; then what it always was.
+    expect(
+      pickAccount(sortAccounts([personal, withSites]), undefined)?.account_id,
+    ).toBe(3)
+    expect(
+      pickAccount(sortAccounts([beta, personal]), undefined)?.account_id,
+    ).toBe(1)
+  })
+
+  it('points at the other accounts that hold cameras, most first', () => {
+    const empty = account({ account_id: 1, personal: true })
+    const small = account({ account_id: 2, name: 'Small', video_count: 1 })
+    const big = account({ account_id: 3, name: 'Big', video_count: 7 })
+    const none = account({ account_id: 4, name: 'None' })
+    const all = [empty, small, big, none]
+    expect(camerasElsewhere(all, empty).map((a) => a.account_id)).toEqual([
+      3, 2,
+    ])
+    // Not when the open account has cameras, or there is only one account.
+    expect(camerasElsewhere(all, big)).toEqual([])
+    expect(camerasElsewhere([empty], empty)).toEqual([])
+    expect(camerasElsewhere(all, null)).toEqual([])
+  })
+
+  it('prints an account card', () => {
+    const a = account(
+      { account_id: 2, name: 'Test Com', video_count: 1, sublocation_count: 2 },
+      'active',
+    )
+    expect(accountCard(a)).toMatchObject({
+      name: 'Test Com',
+      role: 'admin',
+      counts: '1 camera · 2 sites',
+    })
+    expect(accountCard(personal).name).toBe('Personal')
+    expect(accountCard(personal).status).toBe('')
+  })
+
+  it('links the accounts page only to someone with more than one', () => {
+    const shortcuts = (n: number) =>
+      dashboardNav({ account: account(), isStaff: false, accountCount: n })
+        .find((g) => g.title === 'Shortcuts')
+        ?.items.map((i) => i.id)
+    expect(shortcuts(1)).not.toContain('accounts')
+    expect(shortcuts(2)).toContain('accounts')
   })
 
   it('names a personal account Personal', () => {

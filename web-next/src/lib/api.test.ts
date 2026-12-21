@@ -965,6 +965,30 @@ describe('members and invites', () => {
     )
   })
 
+  it("renames the caller's own company, the name alone, and shows the API's refusal", async () => {
+    routes['PATCH /v1/accounts/5'] = () => ({
+      id: 5,
+      name: 'Harbour Works',
+      personal: false,
+      role: 'admin',
+      all_cameras: true,
+      location_count: 1,
+      camera_count: 1,
+      billing: { state: 'active' },
+    })
+    expect((await api.renameMyAccount(5, 'Harbour Works', 'tok')).name).toBe(
+      'Harbour Works',
+    )
+    const call = calls[calls.length - 1]
+    expect(call.method).toBe('PATCH')
+    expect(call.body).toEqual({ name: 'Harbour Works' })
+    routes['PATCH /v1/accounts/6'] = () =>
+      v1err(409, 'conflict', 'a personal account cannot be renamed')
+    await expect(api.renameMyAccount(6, 'x', 'tok')).rejects.toThrow(
+      'a personal account cannot be renamed',
+    )
+  })
+
   it('makes an invite and accepts one, the token in the body', async () => {
     routes['POST /v1/accounts/5/invites'] = () =>
       json(

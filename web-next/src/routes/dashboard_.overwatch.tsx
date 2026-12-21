@@ -16,7 +16,7 @@ import type {
   SiteConditionsLine,
   VideoState,
 } from '@/lib/types'
-import type { WallLayout } from '@/lib/wall'
+import type { Playback, WallLayout } from '@/lib/wall'
 import { useAuth } from '@/hooks/useAuth'
 import { identityKey } from '@/lib/dashboardNav'
 import { buttonClasses } from '@/components/Button'
@@ -41,6 +41,7 @@ import {
   STATUS_POLL_MS,
   STILL_REFRESH_MS,
   WALL_LAYOUTS,
+  countOnline,
   groupByLocation,
   loadAccountId,
   loadLayout,
@@ -155,6 +156,17 @@ function Overwatch() {
   )
   const [page, setPage] = useState(0)
   const [live, setLive] = useState<Array<number>>([])
+  // What each running player is showing, reported by its tile.
+  const [playbacks, setPlaybacks] = useState<ReadonlyMap<number, Playback>>(
+    new Map(),
+  )
+  const onPlayback = (id: number, playback: Playback) =>
+    setPlaybacks((prev) => {
+      if ((prev.get(id) ?? 'connecting') === playback) return prev
+      const next = new Map(prev)
+      next.set(id, playback)
+      return next
+    })
   const [stillTick, setStillTick] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const wallRef = useRef<HTMLDivElement>(null)
@@ -379,9 +391,9 @@ function Overwatch() {
     }
   }, [fullscreen])
 
-  const liveCount = cameras.filter(
-    (c) => states.get(c.video_id) === 'live',
-  ).length
+  // The tiles' own rule (lib/wall.ts tileState), so "N online" is the number
+  // of tiles badged Live or Online.
+  const liveCount = countOnline(cameras, states, playbacks, live)
 
   if (loading || error) {
     return (
@@ -524,6 +536,7 @@ function Overwatch() {
       getToken={tokenFn}
       onStartLive={(id) => setLive((l) => startLive(l, id))}
       onStopLive={(id) => setLive((l) => l.filter((x) => x !== id))}
+      onPlayback={onPlayback}
     />
   )
 
