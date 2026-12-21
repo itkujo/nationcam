@@ -20,6 +20,8 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/archive"
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
+	"github.com/brandon-relentnet/nationcam/api/internal/mail"
+	"github.com/brandon-relentnet/nationcam/api/internal/people"
 	"github.com/brandon-relentnet/nationcam/api/internal/places"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
 	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
@@ -107,6 +109,15 @@ type Deps struct {
 	// ReturnOrigin is the website's origin the payment provider sends a
 	// customer back to (BILLING_RETURN_ORIGIN). "" is DefaultReturnOrigin.
 	ReturnOrigin string
+
+	// Mail sends NationCam's mail in the background (DAN-593). nil when the
+	// MAIL_* settings are not there: an invitation is then a link to copy,
+	// and asking for one to be emailed answers 503.
+	Mail *mail.Queue
+
+	// People remembers what signed-in people are called, for member lists.
+	// nil: nobody new is remembered.
+	People *people.Recorder
 
 	// Now is the clock billing reads an account's state by. nil is time.Now.
 	Now func() time.Time
@@ -245,7 +256,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 
 	api := humachi.New(r, cfg)
 	api.UseMiddleware(memberCache) // before authorize: a refusal is covered too
-	api.UseMiddleware(authorize(api, store, d.RateLimits, d.SiteKey))
+	api.UseMiddleware(authorize(api, store, d.RateLimits, d.SiteKey, d.People))
 
 	registerCredential(api)
 	registerTokens(api, store)
@@ -254,6 +265,7 @@ func Mount(r chi.Router, d Deps) huma.API {
 	registerLocations(api, d)
 	registerAddresses(api, d)
 	registerMembers(api, d)
+	registerMail(api, d)
 	registerPlans(api)
 	registerArchive(api, d)
 	registerFrameConditions(api, d)

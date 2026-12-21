@@ -161,6 +161,7 @@ func (a *Auth) Authenticate(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), UserIDKey, claims.Subject)
 		ctx = context.WithValue(ctx, scopesKey, claims.Scope)
 		ctx = context.WithValue(ctx, adminKey, claims.Admin)
+		ctx = WithPerson(ctx, Person{Subject: claims.Subject, Name: claims.Name, Email: claims.Email})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -212,6 +213,30 @@ func UserID(ctx context.Context) string {
 	return id
 }
 
+// Person is what a validated sign-in token says about who holds it, for
+// showing people who they work with. Never decide anything by it: providers
+// let people edit their own name, and not all of them check an address.
+type Person struct {
+	// Subject is the token's `sub`, which is who the provider's userinfo
+	// endpoint answers for.
+	Subject string
+	// Name and Email are "" when the token does not carry them.
+	Name, Email string
+}
+
+const personKey contextKey = "person"
+
+// WithPerson returns ctx as Authenticate sets it for that person's token.
+func WithPerson(ctx context.Context, p Person) context.Context {
+	return context.WithValue(ctx, personKey, p)
+}
+
+// PersonOf is the person the validated token in ctx names.
+func PersonOf(ctx context.Context) Person {
+	p, _ := ctx.Value(personKey).(Person)
+	return p
+}
+
 // IsAdmin reports whether the validated token in ctx carries the NationCam
 // staff permission. It is the single staff decision: RequireAdmin,
 // RequireAPIKeyOrAdmin, GET /me and the v1 principal's admin scope all read
@@ -245,6 +270,10 @@ type tokenClaims struct {
 	// Admin is the staff decision: the configured claim holds the
 	// configured value.
 	Admin bool `json:"-"`
+	// Name and Email are the standard claims of those names, "" when the
+	// token does not carry them as text.
+	Name  string `json:"-"`
+	Email string `json:"-"`
 }
 
 // audience accepts both the string and array forms of the JWT aud claim.
@@ -300,6 +329,7 @@ func (a *Auth) validateToken(ctx context.Context, rawToken string) (*tokenClaims
 	}
 	claims.Scope = claimText(all["scope"])
 	claims.Admin = claimHasValue(all[a.adminClaim], a.adminValue)
+	claims.Name, claims.Email = claimText(all["name"]), claimText(all["email"])
 
 	now := time.Now()
 	if claims.Expiry == 0 {

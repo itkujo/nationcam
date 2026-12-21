@@ -988,7 +988,13 @@ describe('members and invites', () => {
       invite_id: 8,
       account_id: 5,
       token: 'secret',
+      emailed_to: '',
       video_ids: [],
+    })
+    expect(calls[0].body).toEqual({
+      role: 'viewer',
+      all_cameras: true,
+      camera_ids: [],
     })
 
     routes['POST /v1/invites/accept'] = () => ({ ...member, account_id: 5 })
@@ -1005,6 +1011,50 @@ describe('members and invites', () => {
     expect(err).toBeInstanceOf(api.InviteError)
     expect(err.status).toBe(410)
     expect(err.message).toBe('this invitation has expired')
+  })
+
+  it('emails an invite, and shows why the API would not', async () => {
+    routes['POST /v1/accounts/5/invites'] = () =>
+      json(
+        {
+          id: 8,
+          token: 'secret',
+          emailed_to: 'dana@example.net',
+          role: 'viewer',
+          all_cameras: true,
+          camera_ids: null,
+          expires_at: T,
+        },
+        201,
+      )
+    const send = () =>
+      api.createAccountInvite(
+        5,
+        { role: 'viewer', all_cameras: true, video_ids: [] },
+        'tok',
+        ' dana@example.net ',
+      )
+    expect(await send()).toMatchObject({
+      emailed_to: 'dana@example.net',
+      token: 'secret',
+    })
+    expect(calls[0].body).toMatchObject({ email: 'dana@example.net' })
+    expect(calls[0].search).toBe('')
+
+    routes['POST /v1/accounts/5/invites'] = () =>
+      v1err(429, 'rate_limited', 'this address has been sent 3 invite emails')
+    await expect(send()).rejects.toThrow('this address has been sent 3')
+  })
+
+  it('offers email only when the API plainly says it can send', async () => {
+    routes['GET /v1/mail/config'] = () => ({ enabled: true })
+    expect(await api.fetchMailEnabled('tok')).toBe(true)
+    routes['GET /v1/mail/config'] = () => ({ enabled: false })
+    expect(await api.fetchMailEnabled('tok')).toBe(false)
+    // An API from before mail.
+    routes['GET /v1/mail/config'] = () =>
+      v1err(404, 'not_found', 'no such operation')
+    expect(await api.fetchMailEnabled('tok')).toBe(false)
   })
 })
 

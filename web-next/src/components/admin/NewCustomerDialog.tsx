@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link2 } from 'lucide-react'
 import type { AccountRole, CreatedCustomer, Plan } from '@/lib/types'
 import type { FormMsg } from '@/components/dashboardUi'
@@ -12,7 +12,7 @@ import {
 } from '@/components/dashboardUi'
 import Button from '@/components/Button'
 import InviteLinkBox from '@/components/InviteLinkBox'
-import { createCustomer } from '@/lib/api'
+import { createCustomer, fetchMailEnabled } from '@/lib/api'
 import { dateInputToInstant, formatInstantDay } from '@/lib/billing'
 import { errorText } from '@/lib/v1/http'
 import { useAuth } from '@/hooks/useAuth'
@@ -24,7 +24,8 @@ import { useAuth } from '@/hooks/useAuth'
    plan, invoice billing, and the invitation for its
    first person. Staff never become a member; the
    customer joins through the link, which is shown here
-   once and never stored.
+   once and never stored, and emailed when an address
+   is given and the API can send mail.
    ════════════════════════════════════════════════ */
 
 const ROLE_OPTIONS: Array<{ value: AccountRole; label: string }> = [
@@ -51,6 +52,19 @@ export default function NewCustomerDialog({
   const [seats, setSeats] = useState('')
   const [paidThrough, setPaidThrough] = useState('')
   const [role, setRole] = useState<AccountRole>('admin')
+  // The field is only there when the API says it can send mail.
+  const [canEmail, setCanEmail] = useState(false)
+  const [email, setEmail] = useState('')
+  useEffect(() => {
+    let stale = false
+    getToken()
+      .then(fetchMailEnabled)
+      .then((on) => !stale && setCanEmail(on))
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<FormMsg>(null)
   const [created, setCreated] = useState<CreatedCustomer | null>(null)
@@ -83,6 +97,7 @@ export default function NewCustomerDialog({
           camera_seats: cameraSeats,
           paid_through: invoice ? dateInputToInstant(paidThrough) : null,
           role,
+          email,
         },
         await getToken(),
       )
@@ -109,10 +124,18 @@ export default function NewCustomerDialog({
               Invite link for {created.account.name}
             </h3>
           </div>
+          {created.invite_emailed_to && (
+            <p className="mb-0 text-sm text-text">
+              It is being emailed to {created.invite_emailed_to}.
+            </p>
+          )}
           <InviteLinkBox token={created.invite_token} />
           <p className="mb-0 text-xs text-subtext1">
-            Send this link to the customer. Whoever opens it and signs in joins
-            as <span className="font-medium text-text">{role}</span> and is the
+            {created.invite_emailed_to
+              ? 'If the email does not arrive, send this link yourself: it is the same invitation.'
+              : 'Send this link to the customer.'}{' '}
+            Whoever opens it and signs in joins as{' '}
+            <span className="font-medium text-text">{role}</span> and is the
             account's first member. It works once
             {expires ? ` and expires ${expires}` : ''}. This link is shown only
             now: copy it before you close this box. If it is lost, an invite can
@@ -189,6 +212,16 @@ export default function NewCustomerDialog({
           selectedValue={role}
           onSelect={(v) => setRole(v === 'viewer' ? 'viewer' : 'admin')}
         />
+        {canEmail && (
+          <FormField
+            label="First person's email (optional)"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            placeholder="name@company.com"
+            hint="NationCam emails them the invitation. Leave empty to send the link yourself."
+          />
+        )}
         <FormFooter msg={msg} submitting={busy} label="Create customer" />
       </form>
     </ModalShell>

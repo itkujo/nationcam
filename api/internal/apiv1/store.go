@@ -99,6 +99,13 @@ type Store interface {
 	ClearMemberVideos(ctx context.Context, arg db.ClearMemberVideosParams) error
 	AddMemberVideos(ctx context.Context, arg db.AddMemberVideosParams) error
 	CountAccountVideosIn(ctx context.Context, arg db.CountAccountVideosInParams) (int32, error)
+	// What members are called, and the log of mail (DAN-593).
+	ListAccountPeople(ctx context.Context, accountID int32) ([]db.ListAccountPeopleRow, error)
+	LockMail(ctx context.Context, key string) error
+	CountMailSince(ctx context.Context, arg db.CountMailSinceParams) (db.CountMailSinceRow, error)
+	InsertMail(ctx context.Context, arg db.InsertMailParams) (int64, error)
+	ListMail(ctx context.Context, arg db.ListMailParams) ([]db.ListMailRow, error)
+
 	CreateInvite(ctx context.Context, arg db.CreateInviteParams) (int32, error)
 	GetInviteByHash(ctx context.Context, tokenHash string) (db.AccountInvite, error)
 	MarkInviteAccepted(ctx context.Context, arg db.MarkInviteAcceptedParams) (int64, error)

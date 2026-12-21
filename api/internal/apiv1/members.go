@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
+	"github.com/brandon-relentnet/nationcam/api/internal/mail"
 	"github.com/brandon-relentnet/nationcam/api/internal/plans"
 )
 
@@ -82,6 +83,8 @@ type accountOutput struct{ Body Account }
 // Member is one person in an account.
 type Member struct {
 	UserID     string    `json:"user_id" doc:"The person, as the sign-in system identifies them"`
+	Name       string    `json:"name,omitempty" doc:"What the person is called, from their own sign-in. For display only: people can change it. Absent until they have signed in since names were first kept, or when the sign-in system gives none; show user_id instead"`
+	Email      string    `json:"email,omitempty" doc:"The person's email address, from their own sign-in. For display only: never decide anything by it. Absent like name"`
 	Role       string    `json:"role" enum:"admin,viewer" doc:"admin: manages the account and sees every camera. viewer: only watches"`
 	AllCameras bool      `json:"all_cameras" doc:"false for a viewer limited to camera_ids"`
 	CameraIDs  []int32   `json:"camera_ids" doc:"The cameras a restricted viewer may watch; empty for everyone else"`
@@ -95,6 +98,13 @@ type MemberSelection struct {
 	Role       string  `json:"role" enum:"admin,viewer"`
 	AllCameras *bool   `json:"all_cameras,omitempty" doc:"Leave out, or true, for every camera. false limits a viewer to camera_ids. An admin always sees every camera"`
 	CameraIDs  []int32 `json:"camera_ids,omitempty" maxItems:"100" doc:"With all_cameras false: the account's cameras this viewer may watch"`
+}
+
+// InviteRequest is the body of an invite: a role, what it may watch, and who
+// to send it to.
+type InviteRequest struct {
+	MemberSelection
+	Email string `json:"email,omitempty" maxLength:"254" doc:"Also send the invitation to this address, from NationCam. Left out: nothing is sent, and the token is yours to pass on. 503 when this server cannot send mail; see get-mail-config" example:"dana@example.com"`
 }
 
 // Invite is an invitation to join an account.
@@ -263,13 +273,14 @@ type memberOutput struct{ Body Member }
 
 type createInviteInput struct {
 	AccountID int32 `path:"account_id" minimum:"1" doc:"The account"`
-	Body      MemberSelection
+	Body      InviteRequest
 }
 
 type createInviteOutput struct {
 	Body struct {
 		Invite
-		Secret string `json:"token" doc:"The invitation itself. Shown only in this response; give it to the person, who accepts it once signed in"`
+		EmailedTo string `json:"emailed_to,omitempty" doc:"The address the invitation is being sent to; absent when none was given. It is sent in the background, so this does not say it has arrived"`
+		Secret    string `json:"token" doc:"The invitation itself. Shown only in this response; give it to the person, who accepts it once signed in"`
 	}
 }
 
@@ -442,7 +453,7 @@ func registerMembers(api huma.API, d Deps) {
 		Method:      http.MethodGet,
 		Path:        "/accounts/{account_id}/members",
 		Summary:     "List an account's members",
-		Description: "Everyone in the account, with their role and, for a restricted viewer, the cameras picked for them. For account admins and tokens; a viewer cannot see the member list.",
+		Description: "Everyone in the account, with their name and email address where known, their role and, for a restricted viewer, the cameras picked for them. For account admins and tokens; a viewer cannot see the member list.",
 		Tags:        tags,
 		Security:    requires(scopeReadMembers),
 	}, func(ctx context.Context, in *accountPath) (*listMembersOutput, error) {
@@ -458,6 +469,7 @@ func registerMembers(api huma.API, d Deps) {
 		for i, r := range rows {
 			out.Body.Data[i] = member(r)
 		}
+		addNames(ctx, store, in.AccountID, out.Body.Data)
 		return out, nil
 	})
 
@@ -509,8 +521,11 @@ func registerMembers(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
+		// Before the name is added: a webhook's payload stays the ids it was.
 		d.emit(ctx, &in.AccountID, "member.updated", m)
-		return &memberOutput{Body: m}, nil
+		out := []Member{m}
+		addNames(ctx, store, in.AccountID, out)
+		return &memberOutput{Body: out[0]}, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -560,11 +575,17 @@ func registerMembers(api huma.API, d Deps) {
 		DefaultStatus: http.StatusCreated,
 		Description: "Makes a single-use invitation carrying a role and what it may watch, valid for 7 days. " +
 			"The token is in this response only: it is stored hashed, so a lost one cannot be shown again; make a new one. " +
+			"With `email` the invitation is also sent to that address as a link to the website, in the background: the answer does not wait for it, and the token is returned all the same. " +
+			"429 when too many were sent in 24 hours: 20 from one account, 20 by one person or token, 3 to one address. 503 when this server cannot send mail (get-mail-config says so). With either, no invitation is made; leave `email` out and pass the link on yourself. " +
 			"An account that has not been paid for yet may have at most 20 invitations waiting; past that, the answer is 429.",
 		Tags:     tags,
 		Security: requires(scopeWriteMembers),
 	}, func(ctx context.Context, in *createInviteInput) (*createInviteOutput, error) {
 		if err := mayManageMembers(ctx, store, in.AccountID); err != nil {
+			return nil, err
+		}
+		to, err := d.mailTo(ctx, "body.email", in.Body.Email)
+		if err != nil {
 			return nil, err
 		}
 		all, ids, err := in.Body.resolve(ctx, store, in.AccountID)
@@ -590,14 +611,31 @@ func registerMembers(api huma.API, d Deps) {
 		}
 		token := base64.RawURLEncoding.EncodeToString(b[:])
 		expires := time.Now().Add(inviteTTL)
-		id, err := store.CreateInvite(ctx, db.CreateInviteParams{
-			AccountID: in.AccountID, TokenHash: hashInvite(token), Role: in.Body.Role, AllCameras: all,
-			VideoIds: ids, CreatedBy: actor(caller(ctx)), ExpiresAt: expires,
+		var id int32
+		var letter *mail.Reserved
+		err = d.Tx(ctx, func(q Store) error {
+			var err error
+			if to != "" {
+				if letter, err = d.reserveInvite(ctx, q, in.AccountID, to, in.Body.Role, token, expires); err != nil {
+					return err
+				}
+			}
+			if id, err = q.CreateInvite(ctx, db.CreateInviteParams{
+				AccountID: in.AccountID, TokenHash: hashInvite(token), Role: in.Body.Role, AllCameras: all,
+				VideoIds: ids, CreatedBy: actor(caller(ctx)), ExpiresAt: expires,
+			}); err != nil {
+				return fail(ctx, http.StatusInternalServerError, "invite insert failed", err)
+			}
+			return nil
 		})
 		if err != nil {
-			return nil, fail(ctx, http.StatusInternalServerError, "invite insert failed", err)
+			return nil, err
+		}
+		if letter != nil {
+			d.Mail.Dispatch(letter)
 		}
 		out := &createInviteOutput{}
+		out.Body.EmailedTo = to
 		out.Body.Invite = Invite{ID: id, Role: in.Body.Role, AllCameras: all, CameraIDs: ids, ExpiresAt: expires.UTC()}
 		out.Body.Secret = token
 		return out, nil

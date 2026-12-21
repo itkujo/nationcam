@@ -675,8 +675,13 @@ describe('accounts', () => {
     }
     expect(toAccountMember(5, member)).toMatchObject({
       account_id: 5,
+      name: '',
+      email: '',
       video_ids: [],
     })
+    expect(
+      toAccountMember(5, { ...member, name: 'Dana', email: 'd@example.net' }),
+    ).toMatchObject({ name: 'Dana', email: 'd@example.net' })
     expect(
       toCreatedInvite(5, {
         id: 9,
@@ -1369,6 +1374,7 @@ describe('billing', () => {
         camera_seats: 4,
         paid_through: T,
         role: 'admin',
+        email: '',
       }),
     ).toEqual({
       name: 'Harbour Build',
@@ -1387,6 +1393,7 @@ describe('billing', () => {
         camera_seats: null,
         paid_through: null,
         role: 'viewer',
+        email: '',
       }),
     ).toEqual({
       name: 'Docks',
@@ -1402,8 +1409,22 @@ describe('billing', () => {
         camera_seats: 4,
         paid_through: T,
         role: 'admin',
+        email: '',
       }),
     ).toEqual({ name: 'Docks', plan: 'essential', invite: { role: 'admin' } })
+  })
+
+  it('sends the invitation to the address typed', () => {
+    const body = newCustomerBody({
+      name: 'Docks',
+      plan: '',
+      invoice: false,
+      camera_seats: null,
+      paid_through: null,
+      role: 'admin',
+      email: ' dana@example.net ',
+    })
+    expect(body.invite).toEqual({ role: 'admin', email: 'dana@example.net' })
   })
 
   it('maps the created customer and its one-time invite', () => {

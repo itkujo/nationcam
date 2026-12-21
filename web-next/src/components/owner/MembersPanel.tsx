@@ -12,6 +12,7 @@ import {
   ActionBtn,
   CreatePanel,
   DataList,
+  FormField,
   FormFooter,
   ModalShell,
   PanelHeader,
@@ -25,18 +26,20 @@ import InviteLinkBox from '@/components/InviteLinkBox'
 import {
   createAccountInvite,
   fetchAccountMembers,
+  fetchMailEnabled,
   removeAccountMember,
   updateAccountMember,
 } from '@/lib/api'
+import { memberLabel } from '@/lib/members'
 import { RolePill } from '@/components/owner/ownerUi'
 import { useAuth } from '@/hooks/useAuth'
 
 /* ════════════════════════════════════════════════
    Members Panel (DAN-382) — an account admin's view
    of who is in the account: list, change role and
-   camera access, remove, and create single-use invite
-   links. Members are shown by user id only (names
-   need the optional management connection).
+   camera access, remove, and invite someone by a
+   single-use link, emailed when the API can send mail.
+   A member the API has no name for shows as their id.
    Leaving the account lives on the account header.
    ════════════════════════════════════════════════ */
 
@@ -204,7 +207,7 @@ export default function MembersPanel({
       [...members].sort(
         (a, b) =>
           Number(b.role === 'admin') - Number(a.role === 'admin') ||
-          a.user_id.localeCompare(b.user_id),
+          memberLabel(a).title.localeCompare(memberLabel(b).title),
       ),
     [members],
   )
@@ -268,17 +271,20 @@ export default function MembersPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p
-                    className="mb-0 truncate font-mono text-sm text-text"
+                    className={`mb-0 truncate text-sm text-text ${
+                      memberLabel(m).known ? 'font-medium' : 'font-mono'
+                    }`}
                     title={m.user_id}
                   >
-                    {m.user_id}
+                    {memberLabel(m).title}
                   </p>
                   <RolePill role={m.role} />
                   {m.user_id === currentUserId && (
                     <span className="mono-label">You</span>
                   )}
                 </div>
-                <p className="mb-0 mt-0.5 text-xs text-subtext0">
+                <p className="mb-0 mt-0.5 text-xs break-words text-subtext0">
+                  {memberLabel(m).detail && `${memberLabel(m).detail} · `}
                   {accessText(m)}
                 </p>
               </div>
@@ -335,6 +341,20 @@ export default function MembersPanel({
   )
 }
 
+/** Who a dialog is about: the name, and the email that tells two people of
+ *  one name apart. */
+function MemberName({ member }: { member: AccountMember }) {
+  const { title, detail, known } = memberLabel(member)
+  return (
+    <span
+      className={`text-text ${known ? 'break-words font-medium' : 'break-all font-mono text-xs'}`}
+    >
+      {title}
+      {detail && ` (${detail})`}
+    </span>
+  )
+}
+
 /* ──── Edit member ──── */
 
 function EditMemberModal({
@@ -381,9 +401,7 @@ function EditMemberModal({
   return (
     <ModalShell title="Change access" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="mb-0 break-all font-mono text-xs text-subtext1">
-          {member.user_id}
-        </p>
+        <MemberName member={member} />
         <SelectionFields value={sel} cameras={cameras} onChange={setSel} />
         <FormFooter msg={msg} submitting={submitting} label="Save changes" />
       </form>
@@ -422,12 +440,8 @@ function RemoveMemberDialog({
   return (
     <ModalShell title="Remove member" onClose={onCancel}>
       <p className="mb-5 text-sm text-subtext1">
-        Remove{' '}
-        <span className="break-all font-mono text-xs text-text">
-          {member.user_id}
-        </span>{' '}
-        from this account? They lose access immediately; you can invite them
-        again later.
+        Remove <MemberName member={member} /> from this account? They lose
+        access immediately; you can invite them again later.
       </p>
       <div className="flex gap-3">
         <Button
@@ -472,6 +486,19 @@ function InviteForm({
     all_cameras: true,
     video_ids: [],
   })
+  // The field is only there when the API says it can send mail.
+  const [canEmail, setCanEmail] = useState(false)
+  const [email, setEmail] = useState('')
+  useEffect(() => {
+    let stale = false
+    getToken()
+      .then(fetchMailEnabled)
+      .then((on) => !stale && setCanEmail(on))
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [])
   const [submitting, setSubmitting] = useState(false)
   const [msg, setMsg] = useState<FormMsg>(null)
 
@@ -492,7 +519,7 @@ function InviteForm({
     setMsg(null)
     try {
       const token = await getToken()
-      onCreated(await createAccountInvite(accountId, sel, token))
+      onCreated(await createAccountInvite(accountId, sel, token, email))
     } catch (err) {
       setMsg({
         text: err instanceof Error ? err.message : 'Failed to create invite.',
@@ -506,11 +533,21 @@ function InviteForm({
   return (
     <CreatePanel>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {canEmail && (
+          <FormField
+            label="Email address (optional)"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            placeholder="name@company.com"
+            hint="NationCam emails them the invitation. Leave empty to get a link to share yourself."
+          />
+        )}
         <SelectionFields value={sel} cameras={cameras} onChange={setSel} />
         <FormFooter
           msg={msg}
           submitting={submitting}
-          label="Create invite link"
+          label={email.trim() ? 'Send invitation' : 'Create invite link'}
         />
       </form>
     </CreatePanel>
@@ -532,9 +569,17 @@ function InviteResult({
         <div className="flex items-center gap-2">
           <Link2 size={16} className="text-accent" />
           <h3 className="mb-0 font-display text-body font-semibold text-text">
-            Invite link ready
+            {invite.emailed_to
+              ? `Sending an invitation to ${invite.emailed_to}`
+              : 'Invite link ready'}
           </h3>
         </div>
+        {invite.emailed_to && (
+          <p className="mb-0 text-xs text-subtext1">
+            It should arrive in a few minutes. If it does not, share this link,
+            which is the same invitation:
+          </p>
+        )}
         <InviteLinkBox token={invite.token} />
         <p className="mb-0 text-xs text-subtext1">
           Joins as <span className="font-medium text-text">{invite.role}</span>{' '}

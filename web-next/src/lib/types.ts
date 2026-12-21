@@ -962,6 +962,8 @@ export interface NewCustomerInput {
   paid_through: string | null
   /** The first person's role. */
   role: AccountRole
+  /** Where to send the invitation, or '' for a link to copy only. */
+  email: string
 }
 
 /** The new account and the invitation for its first person. The token is
@@ -970,6 +972,8 @@ export interface CreatedCustomer {
   account: AdminAccount
   invite_token: string
   invite_expires_at: string
+  /** The address it is being sent to, or ''. */
+  invite_emailed_to: string
 }
 
 /** How long an account's photos are kept. `unknown`: a rule this API build
@@ -993,10 +997,14 @@ export interface AccountPlan extends Plan {
   project_end_date: string | null
 }
 
-/** `GET /accounts/{id}/members` row. Members are known by user id only. */
+/** `GET /accounts/{id}/members` row. */
 export interface AccountMember {
   account_id: number
   user_id: string
+  /** '' until the person has signed in since names were first kept; write a
+   *  member with `memberLabel` (lib/members.ts), which falls back to the id. */
+  name: string
+  email: string
   role: AccountRole
   all_cameras: boolean
   video_ids: Array<number>
@@ -1016,6 +1024,8 @@ export interface CreatedInvite {
   invite_id: number
   account_id: number
   token: string
+  /** The address it is being sent to, or ''. */
+  emailed_to: string
   role: AccountRole
   all_cameras: boolean
   video_ids: Array<number>
