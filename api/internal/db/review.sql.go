@@ -269,7 +269,7 @@ func (q *Queries) ListPendingVideos(ctx context.Context) ([]ListPendingVideosRow
 const rejectPendingVideosInSublocation = `-- name: RejectPendingVideosInSublocation :many
 UPDATE videos SET status = 'rejected', review_note = $2
 WHERE sublocation_id = $1 AND status = 'pending'
-RETURNING video_id, stream_id
+RETURNING video_id, src, stream_id
 `
 
 type RejectPendingVideosInSublocationParams struct {
@@ -279,6 +279,7 @@ type RejectPendingVideosInSublocationParams struct {
 
 type RejectPendingVideosInSublocationRow struct {
 	VideoID  int32       `json:"video_id"`
+	Src      string      `json:"src"`
 	StreamID pgtype.Text `json:"stream_id"`
 }
 
@@ -294,7 +295,7 @@ func (q *Queries) RejectPendingVideosInSublocation(ctx context.Context, arg Reje
 	items := []RejectPendingVideosInSublocationRow{}
 	for rows.Next() {
 		var i RejectPendingVideosInSublocationRow
-		if err := rows.Scan(&i.VideoID, &i.StreamID); err != nil {
+		if err := rows.Scan(&i.VideoID, &i.Src, &i.StreamID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -309,7 +310,7 @@ const rejectUnreviewedVideosInSublocation = `-- name: RejectUnreviewedVideosInSu
 UPDATE videos SET status = 'rejected', review_note = $2
 WHERE sublocation_id = $1
   AND (status = 'pending' OR (auto_approved AND status IN ('active', 'paused')))
-RETURNING video_id, stream_id, source_key, account_id
+RETURNING video_id, src, stream_id, source_key, account_id
 `
 
 type RejectUnreviewedVideosInSublocationParams struct {
@@ -319,6 +320,7 @@ type RejectUnreviewedVideosInSublocationParams struct {
 
 type RejectUnreviewedVideosInSublocationRow struct {
 	VideoID   int32       `json:"video_id"`
+	Src       string      `json:"src"`
 	StreamID  pgtype.Text `json:"stream_id"`
 	SourceKey string      `json:"source_key"`
 	AccountID *int32      `json:"account_id"`
@@ -341,6 +343,7 @@ func (q *Queries) RejectUnreviewedVideosInSublocation(ctx context.Context, arg R
 		var i RejectUnreviewedVideosInSublocationRow
 		if err := rows.Scan(
 			&i.VideoID,
+			&i.Src,
 			&i.StreamID,
 			&i.SourceKey,
 			&i.AccountID,

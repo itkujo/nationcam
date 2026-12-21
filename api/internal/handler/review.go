@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/brandon-relentnet/nationcam/api/internal/cache"
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/middleware"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
@@ -178,7 +179,7 @@ func RejectVideo(store ownerStore, c *cache.Cache, rc *restreamer.Client) http.H
 			writeReviewError(w, r, err, "camera")
 			return
 		}
-		stopIngestStream(ctx, rc, v.VideoID, v.StreamID)
+		stopIngestStream(ctx, rc, v.VideoID, camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String}))
 
 		row, err := store.GetVideoForOwner(ctx, id)
 		if err != nil {
@@ -263,7 +264,7 @@ func RejectSublocation(store ownerStore, c *cache.Cache, rc *restreamer.Client) 
 			return
 		}
 		for _, v := range cascaded {
-			stopIngestStream(ctx, rc, v.VideoID, v.StreamID)
+			stopIngestStream(ctx, rc, v.VideoID, camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String}))
 		}
 
 		row, err := store.GetSublocationForOwner(ctx, id)

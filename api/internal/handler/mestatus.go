@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/middleware"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
 )
@@ -118,11 +119,11 @@ func listMyVideoStatus(store ownerStore, rc *restreamer.Client, now func() time.
 			case statusPaused:
 				out[i].State = videoStatePaused
 			case statusActive:
-				if rc == nil || !v.StreamID.Valid {
+				streamID := camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String}).Process
+				if rc == nil || streamID == "" {
 					out[i].State = videoStateUnknown
 					continue
 				}
-				streamID := v.StreamID.String
 				if state, ok := cache.get(streamID); ok {
 					out[i].State = state
 					continue

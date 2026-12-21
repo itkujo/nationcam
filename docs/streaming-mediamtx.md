@@ -2,7 +2,8 @@
 
 DAN-638, 20 December 2026. The decision this builds on is made: NationCam's own
 control service, with stock MediaMTX as the engine. Nothing here is deployed.
-The agent, its image and the finished stack came with DAN-640.
+The agent, its image and the finished stack came with DAN-640, the tables, the
+sealing and `streamOf` with DAN-642.
 [Part 1](#part-1-what-was-measured) is evidence, [part 2](#part-2-the-design) is
 the design, [part 3](#part-3-the-remaining-features) the rest of the build.
 
@@ -448,7 +449,7 @@ vanish at any time.
 | Where | What |
 | --- | --- |
 | `stream_servers` | id, name, agent address, public ingest host, enabled; the agent's secret (sealed) and the hash of its access-check secret |
-| `camera_ingests`, one row per camera | `video_id` (key), `stream_server_id` (**which server holds it**), `mode`, the pull address (sealed) and its host in clear, the push key's SHA-256 and last four characters, `serving` (does the site read it from here), last error |
+| `camera_ingests`, one row per camera | `video_id` (key), `stream_server_id` (**which server holds it**), `mode`, the pull address (sealed) and its host in clear, the push key's SHA-256, last four characters and time of making, `serving` (does the site read it from here), last error |
 | `camera_restreams` | id, `video_id`, name, address and key (sealed), enabled, who made it |
 | `accounts.restream_slots` | how many restreams the account has paid for |
 | `videos.src`, `videos.stream_id` | unchanged until Restreamer is gone: **that is the rollback** |
@@ -461,6 +462,33 @@ vanish at any time.
 - Whether a camera *should run* is not stored either. It is worked out from
   what we already have: `videos.status` is `pending` or `active`, and
   `billing_stopped_at` is empty.
+
+What was settled when it was built (DAN-642), the simpler way each time:
+
+- **The key** is 64 hexadecimal characters (`openssl rand -hex 32`), nothing else.
+  Unset: one info line at boot. Not usable: one error line naming the variable.
+  Either way the API starts and the tables are not used.
+- **A sealed value** is a version byte, the nonce, then the ciphertext. It is
+  bound to its table and column as well as its row, so an agent secret cannot
+  pass for a camera address. A second key would be version 2.
+- **A row's id comes before the row** (`NextStreamServerID`), because the value is
+  sealed for it. No secret column is ever empty for a moment.
+- **A restream's address and key are two sealed values**: a new key can be stored
+  without reading the address, and an SRT address can itself hold a key.
+- **Only the credential of the mode in use is kept.** The table refuses a pull
+  without an address and a push that still has one. A way back to pull needs the
+  address again.
+- **A server that holds a camera cannot be deleted**; deleting a camera takes its
+  ingest and restreams along.
+- **`last_error` is a sentence of ours**, never the server's words, which can
+  carry an address.
+- **`streamOf` is `camstream.StreamOf`**, a package of its own because `handler`,
+  `apiv1` and `billing` all ask it. It does not read `camera_ingests` yet: every
+  answer is Restreamer or outside. Feature 4 adds the `serving` row to what it
+  is given and the agent's header to what it gives.
+- **Billing's list of an account's streams** (`ListAccountStreams`) still picks its
+  cameras by `stream_id IS NOT NULL` in SQL, before `streamOf` is asked for each.
+  Feature 3 widens it to cameras with an ingest.
 
 **The control loop**, one per streaming server, holding a PostgreSQL advisory
 lock so that only one API process runs it:
@@ -625,10 +653,10 @@ One pull request each, in this order. 1 and 2 can go side by side.
    needs the owner:* the host, the DNS name `ingest.nationcam.com` and both ends
    of the tunnel; then the stack started there, and a still and HLS of a test
    camera fetched over the tunnel. TLS for the public ports is not decided.
-2. **What is stored, and one place that says where a camera streams.**
-   *Outcome:* nothing looks different; `streamOf` replaces every `/memfs/` test;
-   the tables, the sealing and `STREAM_SECRETS_KEY` exist. *Scope:* schema,
-   queries, `handler`, `cmd/server`.
+2. **What is stored, and one place that says where a camera streams.** Built
+   (DAN-642): `streamOf` replaces every `/memfs/` test in the API; the tables,
+   the sealing and `STREAM_SECRETS_KEY` exist, and nothing writes them. *Left:*
+   the owner sets the key on the `api` service before feature 3 is used.
 3. **The control loop and the access check.** *Outcome:* a camera's row becomes
    a working path within seconds, survives a MediaMTX restart, and pause,
    freeze, reject and delete act on it. *Scope:* the loop on

@@ -39,6 +39,11 @@ type Config struct {
 	RestreamerPass string
 	StreamerAPIKey string
 
+	// StreamSecretsKey seals the secrets of the streaming tables (DAN-642,
+	// STREAM_SECRETS_KEY): 64 hexadecimal characters. Empty means those
+	// tables are not used. Never logged.
+	StreamSecretsKey string
+
 	// AzuraCast (optional — empty AzuracastURL disables the audio-channel picker).
 	AzuracastURL string
 
@@ -204,6 +209,8 @@ func Load() (*Config, error) {
 		RestreamerUser: os.Getenv("RESTREAMER_USER"),
 		RestreamerPass: os.Getenv("RESTREAMER_PASS"),
 		StreamerAPIKey: os.Getenv("STREAMER_API_KEY"),
+
+		StreamSecretsKey: strings.TrimSpace(os.Getenv("STREAM_SECRETS_KEY")),
 
 		AzuracastURL: os.Getenv("AZURACAST_URL"),
 

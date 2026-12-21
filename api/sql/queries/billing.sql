@@ -170,7 +170,7 @@ SELECT video_id FROM videos WHERE billing_stopped_at IS NOT NULL ORDER BY video_
 -- starts the camera's process: where it is now, and what its account gets
 -- now (the columns plans.Resolve reads).
 -- name: GetCameraStream :one
-SELECT v.video_id, v.account_id, v.status, v.stream_id, v.billing_stopped_at,
+SELECT v.video_id, v.account_id, v.status, v.src, v.stream_id, v.billing_stopped_at,
        (v.visibility = 'private' OR COALESCE(sub.visibility, 'public') = 'private')::bool AS private,
        a.plan, COALESCE(a.billing_status, 'exempt')::text AS billing_status, a.grace_ends_at,
        a.service_override, a.service_override_until,

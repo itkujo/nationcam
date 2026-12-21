@@ -225,6 +225,11 @@ RESTREAMER_USER=admin
 RESTREAMER_PASS=<Restreamer password>
 STREAMER_API_KEY=<secret key for /api/streams/* endpoints>
 
+# Optional — seals the secrets of the coming streaming service (DAN-642, see "Streaming on
+# MediaMTX"), api only, read at runtime
+STREAM_SECRETS_KEY=             # openssl rand -hex 32 (64 hexadecimal characters). Unset: its tables are not
+                                # used and nothing else changes. Back it up with POSTGRES_PASSWORD
+
 # Optional — snapshot archive location (docker-compose mounts the `snapshots` volume here)
 SNAPSHOTS_DIR=/app/data/snapshots
 
@@ -404,6 +409,8 @@ new-nationcam/                        # Repo root
         ratelimit.go                  # Sliding-window rate limiter
         cors.go                       # CORS middleware
         logger.go                     # Request logging (slog)
+      camstream/                      # StreamOf: where a camera streams, the one place that decides it (DAN-642)
+      seal/                           # Seals the streaming tables' secrets with STREAM_SECRETS_KEY (DAN-642)
       restreamer/
         client.go                     # Restreamer API client + JWT token lifecycle
         types.go                      # Request/response types for Restreamer Core API
@@ -1884,7 +1891,7 @@ header, or an admin sign-in (the admin console); a signed-in user without the ad
 
 ### Streaming on MediaMTX (being built)
 
-DAN-638, DAN-640. Restreamer will be replaced by our own control service with stock
+DAN-638, DAN-640, DAN-642. Restreamer will be replaced by our own control service with stock
 MediaMTX (pinned, v1.22.1) as the engine, on a Portainer host separate from the
 API's. **Nothing uses it yet**; every camera is still on Restreamer.
 
@@ -1903,6 +1910,24 @@ API's. **Nothing uses it yet**; every camera is still on Restreamer.
   owner's steps for the host. Not running anywhere yet. The CI job `streamer`
   tests the agent, builds its image (pushed nowhere) and starts the stack with a
   test camera; `streamer/trial/` has the scripts behind the measurements.
+- **`camstream.StreamOf`** (`api/internal/camstream`, DAN-642) is the one place
+  that says where a camera streams: from `src`, `still_src` and `stream_id` it
+  gives the engine (`restreamer` or `outside`), the manifest the proxy reads, the
+  still's address and the process to command. Never test for `/memfs/` or for a
+  `stream_id` anywhere else. `Process` is apart from `Engine`: a camera staff
+  added by its address is on our server with no process we know (DAN-639). It
+  only ever answers from the `videos` row today.
+- **Tables** (last section of `schema.sql`, queries in `streaming.sql`):
+  `stream_servers`, `camera_ingests` (one row per camera: its server, pull or
+  push, `serving`), `camera_restreams`, `accounts.restream_slots`. Nothing writes
+  them yet. `videos.src` and `videos.stream_id` are the way back to Restreamer:
+  do not change or rewrite them.
+- **`internal/seal`** encrypts the `*_sealed` columns (AES-256-GCM, a version
+  byte, bound to table, column and row id, so the id must exist before the value:
+  `NextStreamServerID`). Key: `STREAM_SECRETS_KEY`; a nil `Sealer` is "off". The
+  columns have the Go type `seal.Value` (override in `sqlc.yaml`), which prints,
+  logs and marshals as `[sealed]`: give a new sealed column that type too. What
+  `Open` returns is in clear: never log it, nor an error that may quote it.
 - Three traps: MediaMTX forgets every path on a restart, so our database owns
   them; change paths with `ReplacePathConfig`, never a patch (a refused patch
   blocks changes to every camera); "live" is `Available`, not `Online`.

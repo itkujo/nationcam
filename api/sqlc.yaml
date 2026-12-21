@@ -25,3 +25,12 @@ sql:
             go_type:
               type: "int32"
               pointer: true
+          # Sealed secrets (DAN-642) print, log and marshal as "[sealed]".
+          - column: "*.agent_secret_sealed"
+            go_type: "github.com/brandon-relentnet/nationcam/api/internal/seal.Value"
+          - column: "*.pull_url_sealed"
+            go_type: "github.com/brandon-relentnet/nationcam/api/internal/seal.Value"
+          - column: "*.server_url_sealed"
+            go_type: "github.com/brandon-relentnet/nationcam/api/internal/seal.Value"
+          - column: "*.stream_key_sealed"
+            go_type: "github.com/brandon-relentnet/nationcam/api/internal/seal.Value"

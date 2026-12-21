@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/plans"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
@@ -150,7 +151,8 @@ func (s Syncer) Camera(ctx context.Context, videoID int32) StreamResult {
 			seats := plans.SeatsOf(c.BillingStatus, c.Personal, c.CameraSeats, len(cams))
 			off = plans.SeatStopped(seats, &c.OverSeatsSince.Time, cams, videoID, now)
 		}
-		running := c.Status == "active" && c.StreamID.Valid
+		process := camstream.StreamOf(camstream.Camera{Src: c.Src, StreamID: c.StreamID.String}).Process
+		running := c.Status == "active" && process != ""
 		mark := func(at pgtype.Timestamptz) error {
 			return q.SetCameraStreamStopped(ctx, db.SetCameraStreamStoppedParams{VideoID: videoID, StoppedAt: at})
 		}
@@ -160,7 +162,7 @@ func (s Syncer) Camera(ctx context.Context, videoID int32) StreamResult {
 			// the streaming server could not be reached for, is stopped next
 			// time. Marked even when the stop failed, so that a later
 			// reactivation starts it whatever happened in between.
-			if err := s.Streams.Command(ctx, c.StreamID.String, "stop"); err != nil {
+			if err := s.Streams.Command(ctx, process, "stop"); err != nil {
 				slog.Warn("billing: stop stream failed", "account_id", *c.AccountID, "camera_id", videoID, "error", err)
 				res.Failed++
 			} else {
@@ -176,14 +178,14 @@ func (s Syncer) Camera(ctx context.Context, videoID int32) StreamResult {
 			// status (its owner paused it, staff rejected it) is not started:
 			// resuming it does that.
 			if running {
-				err := s.Streams.Command(ctx, c.StreamID.String, "start")
+				err := s.Streams.Command(ctx, process, "start")
 				switch {
 				case err == nil:
 					res.Started++
 				case streamGone(err):
 					// It will never start: stop asking, once, and say so.
 					slog.Warn("billing: the stream a freeze stopped no longer exists; not retrying",
-						"camera_id", videoID, "stream_id", c.StreamID.String, "error", err)
+						"camera_id", videoID, "stream_id", process, "error", err)
 					res.Gone++
 				default:
 					slog.Warn("billing: start stream failed", "camera_id", videoID, "error", err)

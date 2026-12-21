@@ -11,6 +11,7 @@ import (
 
 	"github.com/brandon-relentnet/nationcam/api/internal/billing"
 	"github.com/brandon-relentnet/nationcam/api/internal/cache"
+	"github.com/brandon-relentnet/nationcam/api/internal/camstream"
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/middleware"
 	"github.com/brandon-relentnet/nationcam/api/internal/plans"
@@ -581,15 +582,15 @@ func ownerVideoAction(store ownerStore, c *cache.Cache, rc *restreamer.Client, a
 		}
 
 		ctx := r.Context()
-		if v.StreamID.Valid {
+		if process := camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String}).Process; process != "" {
 			if rc == nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "stream management is not configured"})
 				return
 			}
-			if err := rc.CommandProcess(ctx, restreamer.IngestProcessID(v.StreamID.String), command); err != nil {
+			if err := rc.CommandProcess(ctx, restreamer.IngestProcessID(process), command); err != nil {
 				status, msg := mapRestreamerError(err)
 				slog.Error("owner video action: restreamer command failed",
-					"video_id", v.VideoID, "stream_id", v.StreamID.String, "command", command, "error", err)
+					"video_id", v.VideoID, "stream_id", process, "command", command, "error", err)
 				writeJSON(w, status, map[string]string{"error": msg})
 				return
 			}
@@ -624,12 +625,12 @@ func DeleteMyVideo(store ownerStore, c *cache.Cache, rc *restreamer.Client) http
 			return
 		}
 		ctx := r.Context()
-		if v.StreamID.Valid {
+		if process := camstream.StreamOf(camstream.Camera{Src: v.Src, StreamID: v.StreamID.String}).Process; process != "" {
 			if rc == nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "stream management is not configured"})
 				return
 			}
-			if err := deleteIngestStream(ctx, rc, v.StreamID.String); err != nil {
+			if err := deleteIngestStream(ctx, rc, process); err != nil {
 				status, msg := mapRestreamerError(err)
 				writeJSON(w, status, map[string]string{"error": msg})
 				return
@@ -710,16 +711,16 @@ func deleteIngestStream(ctx context.Context, rc *restreamer.Client, streamID str
 // basis — used by reject, where the moderation decision must land even if
 // Restreamer is down; the failure is logged, and the process (if any) keeps
 // running until someone deletes it. rc may be nil.
-func stopIngestStream(ctx context.Context, rc *restreamer.Client, videoID int32, streamID pgtype.Text) {
-	if !streamID.Valid {
+func stopIngestStream(ctx context.Context, rc *restreamer.Client, videoID int32, s camstream.Stream) {
+	if s.Process == "" {
 		return
 	}
 	if rc == nil {
-		slog.Warn("cannot stop stream: restreamer not configured", "video_id", videoID, "stream_id", streamID.String)
+		slog.Warn("cannot stop stream: restreamer not configured", "video_id", videoID, "stream_id", s.Process)
 		return
 	}
-	if err := rc.CommandProcess(ctx, restreamer.IngestProcessID(streamID.String), "stop"); err != nil {
-		slog.Warn("stop stream failed", "video_id", videoID, "stream_id", streamID.String, "error", err)
+	if err := rc.CommandProcess(ctx, restreamer.IngestProcessID(s.Process), "stop"); err != nil {
+		slog.Warn("stop stream failed", "video_id", videoID, "stream_id", s.Process, "error", err)
 	}
 }
 

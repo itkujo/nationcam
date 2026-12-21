@@ -63,6 +63,9 @@ services:
       RESTREAMER_USER: ${RESTREAMER_USER:-}
       RESTREAMER_PASS: ${RESTREAMER_PASS:-}
       STREAMER_API_KEY: ${STREAMER_API_KEY:-}
+      # Seals the camera addresses and stream keys the coming streaming service
+      # stores (DAN-642): `openssl rand -hex 32`. Unset: nothing is stored.
+      STREAM_SECRETS_KEY: ${STREAM_SECRETS_KEY:-}
       # AzuraCast (optional — audio-channel picker; e.g. https://phoenix3.fnit.us)
       AZURACAST_URL: ${AZURACAST_URL:-}
       # Logto management connection (optional — leave both empty to disable

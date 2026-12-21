@@ -117,6 +117,10 @@ func run() error {
 		slog.Info("restreamer client configured", "url", cfg.RestreamerURL)
 	}
 
+	// Nothing uses the sealer yet: the control loop will (feature 3 of
+	// docs/streaming-mediamtx.md). Checked here so that a bad key shows now.
+	_ = streamSecrets(cfg.StreamSecretsKey)
+
 	// ── Build router ───────────────────────────────────────────────
 	var proxyExtraHosts []string
 	if cfg.RestreamerURL != "" {
