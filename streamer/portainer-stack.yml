@@ -1,0 +1,115 @@
+# DRAFT, not deployed (DAN-638). The Portainer stack of the streaming host:
+# stock MediaMTX and our own small "agent" beside it. The design is in
+# docs/streaming-mediamtx.md, "Deployment".
+#
+# The agent's image does not exist yet (feature 1 of the build), so the stack
+# cannot start as it is. The MediaMTX part was run with the real binary by
+# streamer/trial/check_stack.py; no container was started.
+#
+# Variables, all required, set in Portainer and never written here:
+#   PRIVATE_ADDRESS     this host's address on the private network to the API's
+#                       host (WireGuard). The agent is published there only.
+#   API_ACCESS_URL      where MediaMTX asks whether a camera may publish, with the
+#                       shared secret as the password:
+#                       https://mediamtx:<secret>@nationcam.com/api/v1/stream-servers/1/access
+#   HLS_SECRET          what the agent shows MediaMTX to read HLS
+#   AGENT_SECRET        what the API shows the agent
+#   AGENT_IMAGE         the agent's image, by digest
+# Make each secret with: openssl rand -hex 32   (hex, so it needs no escaping)
+
+services:
+  mediamtx:
+    # Stock, one pinned release. This image is the bare program without a shell,
+    # so the control API's "run a command" settings have nothing to run.
+    image: bluenviron/mediamtx:1.22.1
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      MTX_AUTHHTTPADDRESS: ${API_ACCESS_URL:?set API_ACCESS_URL}
+      MTX_HLSCDNSECRET: ${HLS_SECRET:?set HLS_SECRET}
+    configs:
+      - source: mediamtx
+        target: /mediamtx.yml
+    networks: [streaming]
+    # Public: cameras push here. Nothing else of MediaMTX is published; its
+    # control API (9997), metrics (9998), HLS (8888) and RTSP (8554) can be
+    # reached by the agent only.
+    ports:
+      - "1935:1935/tcp" # RTMP
+      - "8890:8890/udp" # SRT
+    mem_limit: 4g
+    logging: &logging
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+
+  agent:
+    image: ${AGENT_IMAGE:?set AGENT_IMAGE}
+    restart: unless-stopped
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET}
+      HLS_SECRET: ${HLS_SECRET:?set HLS_SECRET}
+      MEDIAMTX_API: http://mediamtx:9997
+      MEDIAMTX_HLS: http://mediamtx:8888
+    networks: [streaming]
+    ports:
+      - "${PRIVATE_ADDRESS:?set PRIVATE_ADDRESS}:8080:8080"
+    volumes:
+      - agent-data:/data # photos waiting for the API, and the last known list of cameras
+    mem_limit: 2g
+    logging: *logging
+
+networks:
+  streaming:
+
+volumes:
+  agent-data:
+
+configs:
+  mediamtx:
+    # Changing this restarts MediaMTX, which forgets every camera; the control
+    # service puts them back.
+    content: |
+      logLevel: info
+
+      # Who may publish is the API's answer. The control API and the metrics are
+      # left out of that: they must work while the API is down, and only the
+      # agent can reach them.
+      authMethod: http
+      authHTTPExclude:
+        - action: api
+        - action: metrics
+
+      api: true
+      apiAddress: :9997
+      metrics: true
+      metricsAddress: :9998
+      pprof: false
+      playback: false
+
+      rtsp: true
+      rtspAddress: :8554
+      rtspTransports: [tcp]
+      rtmp: true
+      rtmpAddress: :1935
+      srt: true
+      srtAddress: :8890
+      webrtc: false
+      moq: false
+
+      # What Restreamer makes today: MPEG-TS segments of about 2 seconds. Made
+      # all the time, so that a still never waits for the first viewer.
+      hls: true
+      hlsAddress: :8888
+      hlsVariant: mpegts
+      hlsSegmentDuration: 2s
+      hlsSegmentCount: 7
+      hlsAlwaysRemux: true
+
+      pathDefaults:
+        rtspTransport: tcp
+        # The default deletes recordings after a day.
+        recordDeleteAfter: 0s
+
+      # Empty on purpose: a camera that was not added is refused. The image's
+      # own settings file lets any name in.
+      paths: {}

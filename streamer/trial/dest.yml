@@ -1,0 +1,14 @@
+# The "platform" a stream is forwarded to: a third stock MediaMTX that takes
+# RTMP on another port. Only the path live2/goodkey may be published.
+logLevel: info
+rtsp: false
+rtmp: true
+rtmpAddress: 127.0.0.1:11935
+srt: false
+hls: false
+webrtc: false
+moq: false
+api: true
+apiAddress: 127.0.0.1:29997
+paths:
+  live2/goodkey:
