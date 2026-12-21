@@ -55,8 +55,9 @@ jobs:
       - name: Start the stack and look at it
         run: streamer/trial/check_containers.sh nationcam-agent:ci
 
-  # The weather service: its tests, its image, and, when weather/ changed, the
-  # image fetching itself a small map from the real source.
+  # The weather service: its tests, its image, the directions of recorded winds
+  # read with the image's wgrib2, and, when weather/ changed, the image fetching
+  # itself a small map and the wind of now from the real sources.
   weather:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -74,7 +75,12 @@ jobs:
         working-directory: weather
       - name: Build the image
         run: docker build -t nationcam-weather:ci weather
-      - name: Let it fetch itself a map
+      - name: Check the wind's directions with the image's wgrib2
+        run: |
+          CGO_ENABLED=0 go test -C weather -c -o /tmp/wind.test ./wind
+          docker run --rm -e NEED_WGRIB2=1 -v /tmp/wind.test:/wind.test:ro -v "$PWD/weather/wind:/wind:ro" -w /wind \
+            --entrypoint /wind.test nationcam-weather:ci -test.v -test.run Against
+      - name: Let it fetch itself a map and the wind
         run: git diff --quiet HEAD^1 -- weather || weather/check_container.sh nationcam-weather:ci
 
   frontend:

@@ -1,6 +1,7 @@
 // The weather service (weather.nationcam.com): what NationCam's weather
 // screens are drawn on and with, kept out of the API so that serving large
-// public files never competes with it. Today that is the base map (DAN-646).
+// public files never competes with it. Today that is the base map (DAN-646)
+// and the wind (DAN-652).
 //
 // Everything here is the same for everyone who may ask: whoever carries a pass
 // from the API (pass.go, DAN-650). It has no database and no idea who is
@@ -18,6 +19,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -59,13 +61,13 @@ func main() {
 		file: env("MAP_FILE", "/data/basemap.pmtiles"), region: env("MAP_REGION", "/region.geojson"),
 		maxZoom: envInt("MAP_MAX_ZOOM", 13), run: runTool, now: time.Now, pause: firstPause,
 	}
-	fetched := make(chan struct{})
-	go func() {
-		defer close(fetched)
+	var jobs sync.WaitGroup
+	jobs.Go(func() {
 		if m := f.open(ctx); m != nil {
 			s.ground.Store(m)
 		}
-	}()
+	})
+	jobs.Go(func() { s.wind.Run(ctx) })
 
 	srv := &http.Server{Addr: addr, Handler: s.routes(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
@@ -80,7 +82,7 @@ func main() {
 		slog.Error("weather service stopped", "error", err)
 		os.Exit(1)
 	}
-	<-fetched // so that a fetch cut off here takes its unfinished file with it
+	jobs.Wait() // so that a fetch cut off here takes its unfinished file with it
 }
 
 func health(url string) int {
