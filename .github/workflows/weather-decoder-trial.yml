@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -m 777 out
           docker run --rm -v "$PWD/out:/out" decoder-trial
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: trial

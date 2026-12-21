@@ -12,7 +12,7 @@ RUN get() { curl -fsSL -o t.tgz "https://github.com/NOAA-EMC/$1/archive/refs/tag
  && get NCEPLIBS-ip v5.4.1 c80eab0a28a081a90051257490e4fc801a90f66cb9e2435119379649b4289577 \
  && get wgrib2 v3.8.0 39faebada36da5457c75f0980bb68fa299b221b3e6b335bb7d29006a35830c54
 RUN cmake -S NCEPLIBS-g2c -B g2c -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/nceplibs \
-      -DUSE_PNG=ON -DUSE_Jasper=OFF -DUSE_OpenJPEG=ON -DUSE_AEC=ON -DBUILD_SHARED_LIBS=OFF -DUTILS=OFF \
+      -DUSE_PNG=ON -DUSE_Jasper=OFF -DUSE_OpenJPEG=ON -DUSE_AEC=ON -DBUILD_STATIC_LIBS=OFF -DCMAKE_INSTALL_LIBDIR=lib -DUTILS=OFF \
  && cmake --build g2c -j"$(nproc)" && cmake --install g2c
 RUN cmake -S NCEPLIBS-ip -B ip -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/nceplibs \
       -DBUILD_4=OFF -DBLA_VENDOR=OpenBLAS \
@@ -28,7 +28,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libpng16-16t64 libopenjp2-7 libaec0 libopenblas0-serial libgfortran5 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/wgrib2/bin/wgrib2 /usr/local/bin/wgrib2
-RUN ldd /usr/local/bin/wgrib2 && ! ldd /usr/local/bin/wgrib2 | grep 'not found'
+COPY --from=build /opt/nceplibs/lib/libg2c.so* /usr/local/lib/
+RUN ldconfig && ldd /usr/local/bin/wgrib2 && ! ldd /usr/local/bin/wgrib2 | grep 'not found'
 
 # The trial's own measuring script on top.
 FROM wgrib2 AS trial
