@@ -1851,6 +1851,23 @@ header, or an admin sign-in (the admin console); a signed-in user without the ad
 - **Reconnect**: Auto-reconnect on failure with 15-second delay
 - **Token management**: The Go API manages Restreamer JWT tokens internally (auto-refresh)
 
+### Streaming on MediaMTX (being built)
+
+DAN-638. Restreamer will be replaced by our own control service with stock
+MediaMTX (pinned, v1.22.1) as the engine, on a Portainer host separate from the
+API's. **Nothing uses it yet**; every camera is still on Restreamer.
+
+- `docs/streaming-mediamtx.md`: what was measured, the design (operations,
+  storage, deployment, outages, migration) and the remaining features in order.
+  Read it before any work on streaming.
+- `api/internal/mediamtx`: the control API client. Wired to nothing. Its test
+  payloads were captured from the real binary
+  (`streamer/trial/capture_payloads.py`).
+- `streamer/`: the draft Portainer stack and the trial's scripts.
+- Three traps: MediaMTX forgets every path on a restart, so our database owns
+  them; change paths with `ReplacePathConfig`, never a patch (a refused patch
+  blocks changes to every camera); "live" is `Available`, not `Online`.
+
 ### Snapshot archive
 
 `api/internal/archive` keeps a browsable history of every camera's watermarked

@@ -1,0 +1,45 @@
+{
+  "name": "live/cam-2",
+  "confName": "live/cam-2",
+  "available": true,
+  "availableTime": "2026-12-20T22:43:11.0357158-06:00",
+  "online": true,
+  "onlineTime": "2026-12-20T22:43:11.0357158-06:00",
+  "recording": false,
+  "source": {
+    "type": "rtmpConn",
+    "id": "19304ccf-d181-42f0-9e1e-10fa739a5f74"
+  },
+  "tracks2": [
+    {
+      "codec": "H264",
+      "codecProps": {
+        "width": 1920,
+        "height": 1080,
+        "profile": "Main",
+        "level": "4"
+      }
+    },
+    {
+      "codec": "MPEG-4 Audio",
+      "codecProps": {
+        "sampleRate": 48000,
+        "channelCount": 2
+      }
+    }
+  ],
+  "readerCount": 0,
+  "inboundBytes": 2223294,
+  "outboundBytes": 0,
+  "inboundFramesInError": 0,
+  "forwardDestCount": 0,
+  "ready": true,
+  "readyTime": "2026-12-20T22:43:11.0357158-06:00",
+  "bytesReceived": 2223294,
+  "bytesSent": 0,
+  "tracks": [
+    "H264",
+    "MPEG-4 Audio"
+  ],
+  "readers": []
+}
