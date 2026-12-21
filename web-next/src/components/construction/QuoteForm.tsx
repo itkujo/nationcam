@@ -15,6 +15,7 @@ import {
 import Field, { Input, Select, Textarea } from '@/components/ui/Field'
 import Button from '@/components/Button'
 import { submitContact } from '@/lib/api'
+import { phoneProblem } from '@/lib/phone'
 import { caps, kicker, sharp } from '@/components/PageHead'
 
 /** The form's ledger surface: hairline box, orange top bar. */
@@ -138,12 +139,18 @@ export default function QuoteForm({ config }: { config: QuoteConfig }) {
       'name',
       'company',
       'email',
+      'phone',
       'city',
       'state',
       'start',
     ]
     if (required.some((f) => !form[f].trim())) {
       setError('Please fill out all required fields.')
+      return
+    }
+    const phoneError = phoneProblem(form.phone)
+    if (phoneError) {
+      setError(phoneError)
       return
     }
 
@@ -249,7 +256,7 @@ export default function QuoteForm({ config }: { config: QuoteConfig }) {
                 onChange={(e) => update('email', e.target.value)}
               />
             </Field>
-            <Field label="Phone" htmlFor="q-phone">
+            <Field label="Phone" htmlFor="q-phone" required>
               <Input
                 className={sq}
                 id="q-phone"

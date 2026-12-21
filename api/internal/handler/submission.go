@@ -138,6 +138,39 @@ func parseKindFilter(raw string) ([]string, string) {
 	return kinds, ""
 }
 
+// Phone digit limits (DAN-644): after formatting is stripped, 10 to 15 digits
+// (E.164 allows 15). Keep in step with web-next/src/lib/phone.ts; both have
+// table tests over the same cases.
+const (
+	minPhoneDigits = 10
+	maxPhoneDigits = 15
+)
+
+// phoneProblem checks a phone number as typed and returns "" when it is
+// acceptable, else the message. Spaces, dashes, dots and parentheses are
+// stripped, one leading "+" is allowed, and what remains must be 10 to 15
+// digits that are not all the same digit. Anything else is invalid.
+func phoneProblem(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "phone is required"
+	}
+	s = strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "").Replace(s)
+	s = strings.TrimPrefix(s, "+")
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return "phone is invalid"
+		}
+	}
+	if len(s) < minPhoneDigits || len(s) > maxPhoneDigits {
+		return "phone is invalid: use 10 to 15 digits"
+	}
+	if strings.Count(s, s[:1]) == len(s) {
+		return "phone is invalid"
+	}
+	return ""
+}
+
 // validate trims and checks the public-submitted fields, returning a readable
 // error message ("" when valid). name/email/message are required; email gets a
 // basic sanity check (must contain "@"); every field is length-capped.
@@ -178,6 +211,8 @@ func (req *submissionRequest) validate() string {
 		return "company is too long"
 	case utf8.RuneCountInString(req.Phone) > maxPhoneLen:
 		return "phone is too long"
+	case phoneProblem(req.Phone) != "":
+		return phoneProblem(req.Phone)
 	case utf8.RuneCountInString(req.SiteCity) > maxSiteCityLen:
 		return "site_city is too long"
 	case utf8.RuneCountInString(req.SiteState) > maxSiteStateLen:

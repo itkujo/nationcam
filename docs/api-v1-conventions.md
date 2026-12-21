@@ -272,7 +272,7 @@ same queries, caches and visibility rule, with v1 names.
 | `get-catalogue-next-ad` | `GET /catalogue/ads/next?camera_id=` | `{ad}`, or `{}` when there is none (was 204) |
 | `get-catalogue-banner-ad` | `GET /catalogue/ads/banner` | Same, for a banner placement |
 | `record-catalogue-ad-impression` | `POST /catalogue/ads/{ad_id}/impression` | 204; unknown ad 404 |
-| `create-catalogue-submission` | `POST /catalogue/submissions` | Contact and quote forms; 16 KB, 201 |
+| `create-catalogue-submission` | `POST /catalogue/submissions` | Contact and quote forms; 16 KB, 201. `phone` is required: formatting characters (spaces, dashes, dots, parentheses) are ignored, one leading `+` is allowed, and 10 to 15 digits must remain, not all the same digit. A missing `phone` is a 422 at `body` whose message names the property (Huma's schema check); an empty or invalid one is a 422 on `body.phone`. Stored as typed, trimmed |
 
 - Lists of cameras and posts page with `limit` and `cursor` like every list;
   here the cursor is a position in the sorted list, since `popular` has no

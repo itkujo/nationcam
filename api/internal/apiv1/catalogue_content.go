@@ -409,7 +409,7 @@ type Submission struct {
 	Message   string         `json:"message" minLength:"1" maxLength:"5000" doc:"A readable summary of the whole submission; always kept"`
 	Kind      string         `json:"kind,omitempty" maxLength:"40" doc:"Which form this is: contact when left out; the site also sends camera, free-camera and construction"`
 	Company   string         `json:"company,omitempty" maxLength:"200"`
-	Phone     string         `json:"phone,omitempty" maxLength:"40"`
+	Phone     string         `json:"phone" minLength:"1" maxLength:"40" doc:"Required. Spaces, dashes, dots and parentheses are ignored, one leading + is allowed, and 10 to 15 digits must remain (not all the same digit). Stored as typed, trimmed"`
 	SiteCity  string         `json:"site_city,omitempty" maxLength:"100"`
 	SiteState string         `json:"site_state,omitempty" maxLength:"60"`
 	Details   map[string]any `json:"details,omitempty" doc:"The form's other answers, flat: at most 30 keys of lowercase letters, digits and underscores (40 characters); each value a string (500 characters), a number, a boolean, or a list of at most 20 strings (100 characters each)"`

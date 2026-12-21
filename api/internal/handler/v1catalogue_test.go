@@ -65,27 +65,29 @@ func TestV1AudioStationsPassTheCamera(t *testing.T) {
 
 func TestV1CheckSubmissionIsThePublicFormsRules(t *testing.T) {
 	row, problem := v1CheckSubmission(apiv1.Submission{
-		Name: "  Ann  ", Email: " ann@example.com ", Message: " hello ", Company: " Acme ",
+		Name: "  Ann  ", Email: " ann@example.com ", Phone: " (555) 123-4567 ", Message: " hello ", Company: " Acme ",
 		Details: map[string]any{"cameras": 2, "power": true, "views": []any{"north", "gate"}},
 	})
-	if problem != "" || row.Name != "Ann" || row.Email != "ann@example.com" || row.Message != "hello" || row.Kind != "contact" || row.Company != "Acme" {
+	if problem != "" || row.Name != "Ann" || row.Email != "ann@example.com" || row.Message != "hello" || row.Kind != "contact" || row.Company != "Acme" || row.Phone != "(555) 123-4567" {
 		t.Fatalf("row = %+v, problem %q", row, problem)
 	}
 	if string(row.Details) != `{"cameras":2,"power":true,"views":["north","gate"]}` {
 		t.Errorf("details = %s", row.Details)
 	}
-	if row, _ := v1CheckSubmission(apiv1.Submission{Name: "A", Email: "a@b", Message: "m", Kind: "construction"}); row.Kind != "construction" || string(row.Details) != "{}" {
+	if row, _ := v1CheckSubmission(apiv1.Submission{Name: "A", Email: "a@b", Message: "m", Phone: "5551234567", Kind: "construction"}); row.Kind != "construction" || string(row.Details) != "{}" {
 		t.Errorf("row = %+v", row)
 	}
 	for want, s := range map[string]apiv1.Submission{
-		"name is required":    {Email: "a@b", Message: "m"},
-		"email is invalid":    {Name: "A", Email: "nope", Message: "m"},
-		"message is required": {Name: "A", Email: "a@b", Message: "   "},
+		"name is required":    {Email: "a@b", Message: "m", Phone: "5551234567"},
+		"email is invalid":    {Name: "A", Email: "nope", Message: "m", Phone: "5551234567"},
+		"message is required": {Name: "A", Email: "a@b", Message: "   ", Phone: "5551234567"},
 		"phone is too long":   {Name: "A", Email: "a@b", Message: "m", Phone: strings.Repeat("1", 41)},
+		"phone is required":   {Name: "A", Email: "a@b", Message: "m"},
+		"phone is invalid":    {Name: "A", Email: "a@b", Message: "m", Phone: "555-CALL-NOW"},
 		`details key "Bad Key" is invalid (lowercase letters, digits and underscores, max 40 characters)`: {
-			Name: "A", Email: "a@b", Message: "m", Details: map[string]any{"Bad Key": 1}},
+			Name: "A", Email: "a@b", Message: "m", Phone: "5551234567", Details: map[string]any{"Bad Key": 1}},
 		"details value for nested must be a string, number, boolean or list of strings": {
-			Name: "A", Email: "a@b", Message: "m", Details: map[string]any{"nested": map[string]any{"a": 1}}},
+			Name: "A", Email: "a@b", Message: "m", Phone: "5551234567", Details: map[string]any{"nested": map[string]any{"a": 1}}},
 	} {
 		if _, got := v1CheckSubmission(s); got != want {
 			t.Errorf("problem = %q, want %q", got, want)

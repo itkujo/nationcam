@@ -94,7 +94,7 @@ Any credential; the website uses the site credential. All under
 | `fetchBannerAd` | `GET /ads/banner?placement=&…` | `GET /catalogue/ads/banner?placement=&camera_id=\|location_id=\|state_id=` | Same | done |
 | `recordAdImpression` | `POST /ads/{id}/impression?video_id=` | `POST /catalogue/ads/{ad_id}/impression?camera_id=` | 204; browser call, through `/_site` | done |
 | `adClickUrl` | `GET /ads/{id}/click` | Media, stays | The ad's `tracked_click_url` is this address | done |
-| `submitContact` | `POST /submissions` | `POST /catalogue/submissions` | Same body; 201 `{ok}`; browser call, through `/_site` (which must pass the visitor on so the form's own limiter works per visitor) | done |
+| `submitContact` | `POST /submissions` | `POST /catalogue/submissions` | Same body (`phone` required, DAN-644: the API refuses a missing or invalid one with 422, and the forms check the same rule in `lib/phone.ts` first); 201 `{ok}`; browser call, through `/_site` (which must pass the visitor on so the form's own limiter works per visitor) | done |
 
 ## Signed-in members
 

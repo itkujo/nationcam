@@ -17,7 +17,7 @@ import (
 
 func TestSubmissionValidate(t *testing.T) {
 	// A valid submission passes and defaults kind to "contact".
-	req := submissionRequest{Name: "  Ada  ", Email: "ada@example.com", Message: "hello"}
+	req := submissionRequest{Name: "  Ada  ", Email: "ada@example.com", Phone: "555-123-4567", Message: "hello"}
 	if msg := req.validate(); msg != "" {
 		t.Fatalf("valid submission rejected: %q", msg)
 	}
@@ -36,7 +36,8 @@ func TestSubmissionValidate(t *testing.T) {
 		{"whitespace name", submissionRequest{Name: "   ", Email: "a@b.co", Message: "hi"}},
 		{"empty email", submissionRequest{Name: "Ada", Message: "hi"}},
 		{"bad email", submissionRequest{Name: "Ada", Email: "not-an-email", Message: "hi"}},
-		{"empty message", submissionRequest{Name: "Ada", Email: "a@b.co"}},
+		{"empty message", submissionRequest{Name: "Ada", Email: "a@b.co", Phone: "555-123-4567"}},
+		{"no phone", submissionRequest{Name: "Ada", Email: "a@b.co", Message: "hi"}},
 		{"oversized name", submissionRequest{Name: strings.Repeat("x", maxNameLen+1), Email: "a@b.co", Message: "hi"}},
 		{"oversized email", submissionRequest{Name: "Ada", Email: strings.Repeat("x", maxEmailLen) + "@", Message: "hi"}},
 		{"oversized message", submissionRequest{Name: "Ada", Email: "a@b.co", Message: strings.Repeat("x", maxMessageLen+1)}},
@@ -109,7 +110,7 @@ func postSubmission(f *fakeDB, body string) *httptest.ResponseRecorder {
 func TestCreateSubmissionStructured(t *testing.T) {
 	f := &fakeDB{}
 	rec := postSubmission(f, `{"name":"Ada","email":"ada@example.com","message":"hi","kind":"construction",
-		"company":" Acme ","phone":"555-0100","site_city":"Austin","site_state":"Texas",
+		"company":" Acme ","phone":" 555-123-4567 ","site_city":"Austin","site_state":"Texas",
 		"details":{"plan":"Standard","cameras":2,"forever_video":true,"est_monthly":199.5,"features":["a","b"]}}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
@@ -118,7 +119,7 @@ func TestCreateSubmissionStructured(t *testing.T) {
 	if len(f.execArgs) != 9 {
 		t.Fatalf("exec args = %d, want 9", len(f.execArgs))
 	}
-	if f.execArgs[4] != "Acme" || f.execArgs[5] != "555-0100" || f.execArgs[6] != "Austin" || f.execArgs[7] != "Texas" {
+	if f.execArgs[4] != "Acme" || f.execArgs[5] != "555-123-4567" || f.execArgs[6] != "Austin" || f.execArgs[7] != "Texas" {
 		t.Errorf("structured columns wrong: %v", f.execArgs[4:8])
 	}
 	var got map[string]any
@@ -132,7 +133,7 @@ func TestCreateSubmissionStructured(t *testing.T) {
 
 func TestCreateSubmissionOldStyle(t *testing.T) {
 	f := &fakeDB{}
-	rec := postSubmission(f, `{"name":"Ada","email":"ada@example.com","message":"hi"}`)
+	rec := postSubmission(f, `{"name":"Ada","email":"ada@example.com","message":"hi","phone":"555-123-4567"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -145,7 +146,7 @@ func TestCreateSubmissionOldStyle(t *testing.T) {
 }
 
 func TestCreateSubmissionRejections(t *testing.T) {
-	base := `"name":"Ada","email":"a@b.co","message":"hi",`
+	base := `"name":"Ada","email":"a@b.co","message":"hi","phone":"555-123-4567",`
 	long := func(n int) string { return strings.Repeat("x", n) }
 	manyKeys := `{`
 	for i := 0; i < 31; i++ {
@@ -158,7 +159,9 @@ func TestCreateSubmissionRejections(t *testing.T) {
 	items := `[` + strings.TrimSuffix(strings.Repeat(`"a",`, 21), ",") + `]`
 	cases := map[string]string{
 		"company too long":    `{` + base + `"company":"` + long(201) + `"}`,
-		"phone too long":      `{` + base + `"phone":"` + long(41) + `"}`,
+		"phone too long":      `{"name":"Ada","email":"a@b.co","message":"hi","phone":"` + strings.Repeat("1", 41) + `"}`,
+		"phone missing":       `{"name":"Ada","email":"a@b.co","message":"hi"}`,
+		"phone junk":          `{"name":"Ada","email":"a@b.co","message":"hi","phone":"1111111111"}`,
 		"city too long":       `{` + base + `"site_city":"` + long(101) + `"}`,
 		"state too long":      `{` + base + `"site_state":"` + long(61) + `"}`,
 		"details not object":  `{` + base + `"details":"x"}`,
@@ -186,7 +189,7 @@ func TestCreateSubmissionRejections(t *testing.T) {
 	}
 	// Boundary values are accepted.
 	f := &fakeDB{}
-	ok := `{` + base + `"company":"` + long(200) + `","phone":"` + long(40) + `","site_city":"` + long(100) +
+	ok := `{` + base + `"company":"` + long(200) + `","phone":"` + `555` + strings.Repeat(" ", 27) + `1234567890` + `","site_city":"` + long(100) +
 		`","site_state":"` + long(60) + `","details":{"` + long(40) + `":"` + long(500) + `"}}`
 	if rec := postSubmission(f, ok); rec.Code != http.StatusCreated {
 		t.Errorf("boundary: status %d: %s", rec.Code, rec.Body)
