@@ -16,6 +16,8 @@ type Fake struct {
 	Located     map[string]Place // by address
 	Address     string           // what AddressAt answers; "" is ErrNotFound
 	Err         error            // when set, every call fails with it
+	Errs        map[string]error // Position fails with it for this id
+	Panic       string           // Position panics for this id
 
 	calls []string
 }
@@ -52,6 +54,24 @@ func (f *Fake) Resolve(_ context.Context, id, session string) (Place, error) {
 		return Place{}, ErrNotFound
 	}
 	return p, nil
+}
+
+// Position answers from Places, as Resolve does.
+func (f *Fake) Position(_ context.Context, id string) (Place, error) {
+	if err := f.call("position %s", id); err != nil {
+		return Place{}, err
+	}
+	if f.Panic != "" && f.Panic == id {
+		panic("places.Fake: told to")
+	}
+	if err := f.Errs[id]; err != nil {
+		return Place{}, err
+	}
+	p, ok := f.Places[id]
+	if !ok {
+		return Place{}, ErrNotFound
+	}
+	return Place{ID: p.ID, Lat: p.Lat, Lng: p.Lng}, nil
 }
 
 func (f *Fake) AddressAt(_ context.Context, lat, lng float64) (string, error) {

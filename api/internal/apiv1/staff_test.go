@@ -425,6 +425,7 @@ func (f *fakeStore) CreateSublocation(_ context.Context, arg db.CreateSublocatio
 		NoaaStationID: arg.NoaaStationID.String, UsgsSiteID: arg.UsgsSiteID.String,
 		StateID: st.StateID, StateName: st.Name, StateSlug: st.Slug, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
+	f.setGoogle(id, arg.GooglePlaceID, arg.GoogleFetchedAt)
 	return db.CreateSublocationRow{SublocationID: id}, nil
 }
 
@@ -436,6 +437,7 @@ func (f *fakeStore) UpdateSublocation(_ context.Context, arg db.UpdateSublocatio
 		return &pgconn.PgError{Code: "23503"}
 	}
 	l := f.loc(arg.SublocationID)
+	f.trackGoogle(*l, arg.Lat, arg.Lng, arg.GooglePlaceID, arg.GoogleFetchedAt)
 	l.Name, l.Description, l.Address, l.About = arg.Name, arg.Description, arg.Address, arg.About
 	l.Lat, l.Lng, l.HostName, l.HostUrl, l.HostSince = arg.Lat, arg.Lng, arg.HostName, arg.HostUrl, arg.HostSince
 	l.HeroUrl, l.HeroKind, l.LogoUrl, l.SponsorUrl, l.SponsorLink = arg.HeroUrl, arg.HeroKind, arg.LogoUrl, arg.SponsorUrl, arg.SponsorLink
@@ -618,7 +620,7 @@ func TestStaffOperationsAreGuarded(t *testing.T) {
 	for _, id := range []string{
 		"get-review-queue", "approve-camera", "reject-camera", "approve-location", "reject-location",
 		"set-camera-visibility", "set-location-visibility", "set-camera-projection", "move-camera", "move-location",
-		"set-camera-capture-interval", "get-archive-stats", "get-weather-recorder", "backfill-location-weather",
+		"set-camera-capture-interval", "get-archive-stats", "get-weather-recorder", "backfill-location-weather", "list-google-coordinates",
 		"list-all-accounts", "create-account", "rename-account", "delete-account", "set-account-api-access",
 		"list-all-cameras", "create-camera", "update-camera-as-staff", "delete-camera-as-staff",
 		"list-all-locations", "create-location", "update-location-as-staff", "delete-location-as-staff",

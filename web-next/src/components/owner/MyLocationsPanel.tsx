@@ -18,6 +18,7 @@ import {
   useAutoHide,
 } from '@/components/dashboardUi'
 import LocationFields from '@/components/LocationFields'
+import { positionInput } from '@/lib/locationLookup'
 import {
   ReviewNote,
   StatusPill,
@@ -53,6 +54,7 @@ type LocationForm = {
   address: string
   lat: string
   lng: string
+  placeId: string
   hostName: string
   hostUrl: string
   visibility: Visibility
@@ -67,6 +69,7 @@ function emptyLocationForm(): LocationForm {
     address: '',
     lat: '',
     lng: '',
+    placeId: '',
     hostName: '',
     hostUrl: '',
   }
@@ -80,6 +83,7 @@ function locationToForm(s: OwnerSublocation): LocationForm {
     address: s.address,
     lat: s.lat?.toString() ?? '',
     lng: s.lng?.toString() ?? '',
+    placeId: '',
     hostName: s.host_name,
     hostUrl: s.host_url,
     // The edit form never sends it: only NationCam changes visibility.
@@ -153,8 +157,7 @@ export default function MyLocationsPanel({
     description: f.description || undefined,
     state_id: Number(f.stateId),
     address: f.address || undefined,
-    lat: f.lat.trim() === '' ? null : Number(f.lat),
-    lng: f.lng.trim() === '' ? null : Number(f.lng),
+    ...positionInput(f),
     host_name: f.hostName || undefined,
     host_url: f.hostUrl || undefined,
     // Only a paying account chooses; anywhere else the API's default
@@ -489,8 +492,7 @@ function EditLocationModal({
           description: form.description || undefined,
           state_id: Number(form.stateId),
           address: form.address || undefined,
-          lat: form.lat.trim() === '' ? null : Number(form.lat),
-          lng: form.lng.trim() === '' ? null : Number(form.lng),
+          ...positionInput(form, location),
           host_name: form.hostName || undefined,
           host_url: form.hostUrl || undefined,
           // Not on this form; sent back so saving does not clear it (the

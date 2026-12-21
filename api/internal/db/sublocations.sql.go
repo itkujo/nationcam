@@ -15,8 +15,9 @@ import (
 const createSublocation = `-- name: CreateSublocation :one
 INSERT INTO sublocations (name, description, state_id, hero_url, hero_kind, logo_url, sponsor_url, sponsor_link, about,
                           lat, lng, host_name, host_url, host_since, address, title_url, tourism_name, tourism_url,
-                          noaa_station_id, usgs_site_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                          noaa_station_id, usgs_site_id, google_place_id, google_fetched_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        $21, $22)
 RETURNING sublocation_id, name, description, state_id, slug,
           hero_url, hero_kind, logo_url, sponsor_url, sponsor_link, title_url, tourism_name, tourism_url, about,
           lat, lng, host_name, host_url, host_since, address,
@@ -25,26 +26,28 @@ RETURNING sublocation_id, name, description, state_id, slug,
 `
 
 type CreateSublocationParams struct {
-	Name          string        `json:"name"`
-	Description   string        `json:"description"`
-	StateID       int32         `json:"state_id"`
-	HeroUrl       string        `json:"hero_url"`
-	HeroKind      string        `json:"hero_kind"`
-	LogoUrl       string        `json:"logo_url"`
-	SponsorUrl    string        `json:"sponsor_url"`
-	SponsorLink   string        `json:"sponsor_link"`
-	About         string        `json:"about"`
-	Lat           pgtype.Float8 `json:"lat"`
-	Lng           pgtype.Float8 `json:"lng"`
-	HostName      string        `json:"host_name"`
-	HostUrl       string        `json:"host_url"`
-	HostSince     pgtype.Date   `json:"host_since"`
-	Address       string        `json:"address"`
-	TitleUrl      string        `json:"title_url"`
-	TourismName   string        `json:"tourism_name"`
-	TourismUrl    string        `json:"tourism_url"`
-	NoaaStationID pgtype.Text   `json:"noaa_station_id"`
-	UsgsSiteID    pgtype.Text   `json:"usgs_site_id"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	StateID         int32              `json:"state_id"`
+	HeroUrl         string             `json:"hero_url"`
+	HeroKind        string             `json:"hero_kind"`
+	LogoUrl         string             `json:"logo_url"`
+	SponsorUrl      string             `json:"sponsor_url"`
+	SponsorLink     string             `json:"sponsor_link"`
+	About           string             `json:"about"`
+	Lat             pgtype.Float8      `json:"lat"`
+	Lng             pgtype.Float8      `json:"lng"`
+	HostName        string             `json:"host_name"`
+	HostUrl         string             `json:"host_url"`
+	HostSince       pgtype.Date        `json:"host_since"`
+	Address         string             `json:"address"`
+	TitleUrl        string             `json:"title_url"`
+	TourismName     string             `json:"tourism_name"`
+	TourismUrl      string             `json:"tourism_url"`
+	NoaaStationID   pgtype.Text        `json:"noaa_station_id"`
+	UsgsSiteID      pgtype.Text        `json:"usgs_site_id"`
+	GooglePlaceID   pgtype.Text        `json:"google_place_id"`
+	GoogleFetchedAt pgtype.Timestamptz `json:"google_fetched_at"`
 }
 
 type CreateSublocationRow struct {
@@ -96,6 +99,8 @@ func (q *Queries) CreateSublocation(ctx context.Context, arg CreateSublocationPa
 		arg.TourismUrl,
 		arg.NoaaStationID,
 		arg.UsgsSiteID,
+		arg.GooglePlaceID,
+		arg.GoogleFetchedAt,
 	)
 	var i CreateSublocationRow
 	err := row.Scan(
@@ -629,32 +634,41 @@ UPDATE sublocations SET name = $2, description = $3, state_id = $4,
        about = $10,
        lat = $11, lng = $12, host_name = $13, host_url = $14, host_since = $15, address = $16,
        title_url = $17, tourism_name = $18, tourism_url = $19,
-       noaa_station_id = $20, usgs_site_id = $21
+       noaa_station_id = $20, usgs_site_id = $21,
+       -- Coordinates from Google come with their place ID and fetch time
+       -- (DAN-636). Left out, both stay, and the trg_sublocations_google
+       -- trigger drops them if the coordinates changed.
+       google_place_id = COALESCE($22, google_place_id),
+       google_fetched_at = COALESCE($23, google_fetched_at),
+       google_tried_at = CASE WHEN $23::timestamptz IS NULL THEN google_tried_at END,
+       google_refresh_error = CASE WHEN $23::timestamptz IS NULL THEN google_refresh_error END
 WHERE sublocation_id = $1
 `
 
 type UpdateSublocationParams struct {
-	SublocationID int32         `json:"sublocation_id"`
-	Name          string        `json:"name"`
-	Description   string        `json:"description"`
-	StateID       int32         `json:"state_id"`
-	HeroUrl       string        `json:"hero_url"`
-	HeroKind      string        `json:"hero_kind"`
-	LogoUrl       string        `json:"logo_url"`
-	SponsorUrl    string        `json:"sponsor_url"`
-	SponsorLink   string        `json:"sponsor_link"`
-	About         string        `json:"about"`
-	Lat           pgtype.Float8 `json:"lat"`
-	Lng           pgtype.Float8 `json:"lng"`
-	HostName      string        `json:"host_name"`
-	HostUrl       string        `json:"host_url"`
-	HostSince     pgtype.Date   `json:"host_since"`
-	Address       string        `json:"address"`
-	TitleUrl      string        `json:"title_url"`
-	TourismName   string        `json:"tourism_name"`
-	TourismUrl    string        `json:"tourism_url"`
-	NoaaStationID pgtype.Text   `json:"noaa_station_id"`
-	UsgsSiteID    pgtype.Text   `json:"usgs_site_id"`
+	SublocationID   int32              `json:"sublocation_id"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	StateID         int32              `json:"state_id"`
+	HeroUrl         string             `json:"hero_url"`
+	HeroKind        string             `json:"hero_kind"`
+	LogoUrl         string             `json:"logo_url"`
+	SponsorUrl      string             `json:"sponsor_url"`
+	SponsorLink     string             `json:"sponsor_link"`
+	About           string             `json:"about"`
+	Lat             pgtype.Float8      `json:"lat"`
+	Lng             pgtype.Float8      `json:"lng"`
+	HostName        string             `json:"host_name"`
+	HostUrl         string             `json:"host_url"`
+	HostSince       pgtype.Date        `json:"host_since"`
+	Address         string             `json:"address"`
+	TitleUrl        string             `json:"title_url"`
+	TourismName     string             `json:"tourism_name"`
+	TourismUrl      string             `json:"tourism_url"`
+	NoaaStationID   pgtype.Text        `json:"noaa_station_id"`
+	UsgsSiteID      pgtype.Text        `json:"usgs_site_id"`
+	GooglePlaceID   pgtype.Text        `json:"google_place_id"`
+	GoogleFetchedAt pgtype.Timestamptz `json:"google_fetched_at"`
 }
 
 func (q *Queries) UpdateSublocation(ctx context.Context, arg UpdateSublocationParams) error {
@@ -680,6 +694,8 @@ func (q *Queries) UpdateSublocation(ctx context.Context, arg UpdateSublocationPa
 		arg.TourismUrl,
 		arg.NoaaStationID,
 		arg.UsgsSiteID,
+		arg.GooglePlaceID,
+		arg.GoogleFetchedAt,
 	)
 	return err
 }

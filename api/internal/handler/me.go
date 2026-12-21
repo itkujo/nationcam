@@ -733,3 +733,8 @@ func invalidateCatalog(ctx context.Context, c *cache.Cache) {
 		}
 	}
 }
+
+// FlushCatalog is invalidateCatalog for a job that changes a location.
+func FlushCatalog(c *cache.Cache) func(ctx context.Context) {
+	return func(ctx context.Context) { invalidateCatalog(ctx, c) }
+}

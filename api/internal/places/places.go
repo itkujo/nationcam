@@ -19,8 +19,11 @@ type Suggestion struct {
 	Text string // what a person sees
 }
 
-// Place is an address and where it is.
+// Place is an address and where it is. ID is the service's own id for it: the
+// one thing about a place that may be kept for good, and what Position reads
+// its coordinates again by.
 type Place struct {
+	ID       string
 	Address  string
 	Lat, Lng float64
 }
@@ -34,6 +37,11 @@ type Provider interface {
 	Suggest(ctx context.Context, text, session string) ([]Suggestion, error)
 	// Resolve returns the place of a suggestion.
 	Resolve(ctx context.Context, id, session string) (Place, error)
+	// Position returns where the place with this id is now, and nothing else
+	// about it (no address). The answer's ID is the one to keep: it differs
+	// from the one asked for when the service has replaced it. An id the
+	// service no longer knows is ErrNotFound.
+	Position(ctx context.Context, id string) (Place, error)
 	// AddressAt returns the address at coordinates.
 	AddressAt(ctx context.Context, lat, lng float64) (string, error)
 	// Locate returns where an address is. An address it can only half match,

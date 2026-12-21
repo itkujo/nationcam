@@ -1,3 +1,4 @@
+import type { PositionInput } from '../locationLookup'
 import type {
   V1Account,
   V1AccountBilling,
@@ -998,6 +999,20 @@ export function coordinatesBody(input: {
     : null
 }
 
+/**
+ * Where a location is, as a v1 body: the place its coordinates came from
+ * (the API looks them up), else the coordinates, else nothing at all when the
+ * form left both out, which leaves the stored ones alone.
+ */
+export function positionBody(input: PositionInput): {
+  place_id?: string
+  coordinates?: { lat: number; lng: number } | null
+} {
+  if (input.place_id) return { place_id: input.place_id }
+  if (input.lat === undefined && input.lng === undefined) return {}
+  return { coordinates: coordinatesBody(input) }
+}
+
 /** `host`, or null when the form has nothing for it (null clears it). */
 export function hostBody(
   input: Partial<Pick<Host, 'host_name' | 'host_url' | 'host_since'>>,
@@ -1020,7 +1035,7 @@ export function ownerLocationBody(input: OwnerSublocationInput, edit: boolean) {
     description: input.description ?? '',
     state_id: input.state_id,
     address: input.address ?? '',
-    coordinates: coordinatesBody(input),
+    ...positionBody(input),
     host: hostBody(input),
   }
   if (edit) return body
@@ -1043,7 +1058,7 @@ export function staffLocationBody(
     about: input.about ?? '',
     address: input.address ?? '',
     branding: brandingBody(input),
-    coordinates: coordinatesBody(input),
+    ...positionBody(input),
     host: hostBody(input),
     noaa_station_id: input.noaa_station_id || '',
     usgs_site_id: input.usgs_site_id || '',

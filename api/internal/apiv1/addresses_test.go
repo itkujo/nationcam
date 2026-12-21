@@ -14,7 +14,7 @@ import (
 
 const testSession = "3f2b8c1e-8c1d-4f7a-9a55-0d6b1f0c2e77"
 
-var pier = places.Place{Address: "1 Pier Rd, Grand Isle, LA 70358, USA", Lat: 29.26, Lng: -89.95}
+var pier = places.Place{ID: "ChIJ_pier-1", Address: "1 Pier Rd, Grand Isle, LA 70358, USA", Lat: 29.26, Lng: -89.95}
 
 func fakePlaces() *places.Fake {
 	return &places.Fake{
@@ -46,7 +46,7 @@ func TestAddressLookup(t *testing.T) {
 	}
 	rec = call(t, h, "POST", "/v1/addresses/resolve", as("alice"), addressCalls["/v1/addresses/resolve"])
 	want(t, rec, 200, "resolve")
-	if p := decode[AddressPlace](t, rec.Body.Bytes()); p != (AddressPlace{Address: pier.Address, Coordinates: Coordinates{Lat: 29.26, Lng: -89.95}}) {
+	if p := decode[AddressPlace](t, rec.Body.Bytes()); p != (AddressPlace{Address: pier.Address, Coordinates: Coordinates{Lat: 29.26, Lng: -89.95}, PlaceID: "ChIJ_pier-1"}) {
 		t.Errorf("place = %+v", p)
 	}
 	rec = call(t, h, "POST", "/v1/addresses/reverse", as("alice"), addressCalls["/v1/addresses/reverse"])

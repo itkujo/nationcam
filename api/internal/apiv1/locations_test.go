@@ -78,6 +78,7 @@ func (f *fakeStore) CreateOwnerSublocation(_ context.Context, arg db.CreateOwner
 		Address: arg.Address, Lat: arg.Lat, Lng: arg.Lng, HostName: arg.HostName, HostUrl: arg.HostUrl, HostSince: arg.HostSince,
 		CreatedAt: time.Now(), UpdatedAt: time.Now(), StateID: st.StateID, StateName: st.Name, StateSlug: st.Slug,
 	})
+	f.setGoogle(id, arg.GooglePlaceID, arg.GoogleFetchedAt)
 	// The fake keeps locations in two shapes; a camera is added to this one.
 	if f.locations == nil {
 		f.locations = map[int32]db.GetSublocationForOwnerRow{}
@@ -100,6 +101,7 @@ func (f *fakeStore) UpdateOwnerSublocation(_ context.Context, arg db.UpdateOwner
 	}
 	for i := range f.locs {
 		if l := &f.locs[i]; l.SublocationID == arg.SublocationID {
+			f.trackGoogle(*l, arg.Lat, arg.Lng, arg.GooglePlaceID, arg.GoogleFetchedAt)
 			l.Name, l.Description, l.Address = arg.Name, arg.Description, arg.Address
 			l.Lat, l.Lng, l.HostName, l.HostUrl, l.HostSince = arg.Lat, arg.Lng, arg.HostName, arg.HostUrl, arg.HostSince
 			l.StateID, l.StateName, l.StateSlug = st.StateID, st.Name, st.Slug

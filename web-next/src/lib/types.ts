@@ -403,6 +403,8 @@ export interface CreateSublocationInput
   name: string
   description?: string
   state_id: number
+  /** Instead of `lat`/`lng`: see `PositionInput` (lib/locationLookup.ts). */
+  place_id?: string
 }
 
 export interface UpdateSublocationInput
@@ -416,6 +418,8 @@ export interface UpdateSublocationInput
   state_id: number
   /** `YYYY-MM-DD`, or null to clear; left out, the date is left alone. */
   project_end_date?: string | null
+  /** Instead of `lat`/`lng`: see `PositionInput` (lib/locationLookup.ts). */
+  place_id?: string
   /** Needed when the date would keep photos for less time than now. */
   confirm_shorter_retention?: boolean
 }
@@ -1226,8 +1230,11 @@ export interface OwnerSublocationInput {
   description?: string
   state_id: number
   address?: string
+  /** Both left out leaves the stored coordinates alone. */
   lat?: number | null
   lng?: number | null
+  /** Instead of `lat`/`lng`: see `PositionInput` (lib/locationLookup.ts). */
+  place_id?: string
   host_name?: string
   host_url?: string
   host_since?: string | null

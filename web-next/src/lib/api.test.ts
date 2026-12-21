@@ -689,7 +689,11 @@ describe('the dashboard', () => {
   })
 
   it('looks addresses up through the API, signed in, never in the URL', async () => {
-    const place = { address: '1 Pier Rd', coordinates: { lat: 29, lng: -89 } }
+    const place = {
+      address: '1 Pier Rd',
+      coordinates: { lat: 29, lng: -89 },
+      place_id: 'gp1',
+    }
     routes['POST /v1/addresses/suggest'] = () => ({
       data: [{ id: 'p1', text: '1 Pier' }],
     })

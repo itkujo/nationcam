@@ -85,7 +85,7 @@ export default function LocationFields({
       setMsg({ text: found.message, ok: false })
       return
     }
-    apply(coordinateFields(found.coordinates))
+    apply({ ...coordinateFields(found.coordinates), placeId: '' })
     setMsg({ text: foundMessage(found.accuracy), ok: true })
     if (latest.current.address.trim() === '') {
       try {
@@ -109,7 +109,7 @@ export default function LocationFields({
 
   const typeCoordinate = (patch: Partial<PlaceFields>) => {
     setMsg(null)
-    onChange(patch)
+    onChange({ ...patch, placeId: '' })
   }
 
   return (

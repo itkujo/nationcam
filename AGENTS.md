@@ -252,7 +252,8 @@ NWS_USER_AGENT_CONTACT=         # who the recorder says it is to api.weather.gov
 
 # Optional — address lookup (DAN-635, see "Address lookup"), api only, read at runtime
 GOOGLE_MAPS_KEY=                # a server key: Places API (New) + Geocoding API, restricted to those and to the
-                                # server's IP. Never sent to a browser. Unset: /api/v1/addresses/* answer 503
+                                # server's IP. Never sent to a browser. Unset: /api/v1/addresses/* answer 503 and
+                                # the coordinates that came from Google are not refreshed (DAN-636)
 
 # Signed HLS URLs (DAN-242) — set it in production
 HLS_SIGNING_KEY=<32+ random chars — HMAC key for /api/hls tokens and signed URLs>
@@ -375,6 +376,7 @@ new-nationcam/                        # Repo root
         review.sql                    # Admin review queue + reject cascade — DAN-39
         accounts.sql                  # Accounts, members, picks, invites, ownership moves — DAN-381
         siteweather.sql               # Weather recording: who is recorded, samples, alerts, placements — DAN-587; latest stored readings — DAN-588
+        google_places.sql             # Coordinates that came from Google: what is due, refresh, the staff list — DAN-636
     internal/
       config/config.go                # Env var loading
       cache/redis.go                  # Redis client wrapper (GET/SET/Invalidate)
@@ -403,7 +405,7 @@ new-nationcam/                        # Repo root
         sync.go                       # Reconciler: event / re-read → lock → fetch → Apply → ledger → streams
         fake.go                       # In-memory Provider for tests
         testdata/                     # Recorded-shape Stripe events (fake ids), signed in the tests
-      places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake
+      places/                         # Address lookup (DAN-635): the Provider interface, google.go (the only Google code), a Fake; refresh.go re-fetches stored coordinates (DAN-636)
       siteweather/                    # Weather recording for paying accounts' locations (DAN-587)
         model.go                      # Reading, sources, kinds, gap reasons, Precedence, EffectiveSources (the licence rule)
         link.go                       # Link: a photo's time → the stored conditions of where the camera stood (pure); LocalInstant
@@ -513,7 +515,7 @@ new-nationcam/                        # Repo root
 Tables (no users table — Logto handles authentication; accounts reference Logto `sub`s):
 
 - **states**: `state_id`, `name`, `description`, `slug`, `created_at`, `updated_at`
-- **sublocations**: `sublocation_id`, `name`, `description`, `state_id` (FK), `slug`, `lat`/`lng` (nullable, unlock the weather panel), `host_name`, `host_url`, `host_since` (nullable date), `address`, `noaa_station_id`/`usgs_site_id` (nullable, pin or disable the conditions page's tide station / river gauge — see API Endpoints), `status` (`pending` | `approved` | `rejected`, default `approved`), `owner_id` (Logto `sub` of the creator; `''` = admin-owned), `account_id` (nullable FK → accounts, `ON DELETE SET NULL`; NULL = admin-owned), `review_note`, `visibility` (`public` | `private`, default `public` — a private location hides itself and every camera in it, DAN-205), `project_end_date` (nullable `DATE` — the day the project here ends; wins over the account's for this location's cameras, DAN-586), `created_at`, `updated_at`
+- **sublocations**: `sublocation_id`, `name`, `description`, `state_id` (FK), `slug`, `lat`/`lng` (nullable, unlock the weather panel), `host_name`, `host_url`, `host_since` (nullable date), `address`, `noaa_station_id`/`usgs_site_id` (nullable, pin or disable the conditions page's tide station / river gauge — see API Endpoints), `google_place_id`, `google_fetched_at`, `google_tried_at`, `google_refresh_error` (`failed` | `gone`; all four nullable, set only while `lat`/`lng` are coordinates Google gave, DAN-636, see "Address lookup"), `status` (`pending` | `approved` | `rejected`, default `approved`), `owner_id` (Logto `sub` of the creator; `''` = admin-owned), `account_id` (nullable FK → accounts, `ON DELETE SET NULL`; NULL = admin-owned), `review_note`, `visibility` (`public` | `private`, default `public` — a private location hides itself and every camera in it, DAN-205), `project_end_date` (nullable `DATE` — the day the project here ends; wins over the account's for this location's cameras, DAN-586), `created_at`, `updated_at`
 - **videos**: `video_id`, `title`, `src`, `type`, `state_id` (FK), `sublocation_id` (nullable FK), `status` (`pending` | `active` | `inactive` | `paused` | `rejected`), `owner_id` (Logto `sub` of the creator; `''` = admin-owned), `account_id` (nullable FK → accounts, `ON DELETE SET NULL`), `stream_id` (nullable — the Restreamer process UUID when the API created the ingest), `review_note`, `visibility` (`public` | `private`, default `public`; see "Private cameras"), `projection` (nullable `JSONB` — how a multi-sensor camera's frame is dewarped, NULL = no dewarp; see "Camera projection (dewarp)"), `capture_interval_minutes` (`SMALLINT NOT NULL DEFAULT 15`, CHECK 1 | 5 | 15 — how often the archive photographs the camera; what is stored is the setting, the job captures at the slower of it and the plan's fastest, DAN-208, see "Plans and retention"), `created_by`, `created_at`, `updated_at`
 - **ads**: `ad_id`, `name`, `video_url`, `click_url`, `weight`, `starts_at`, `ends_at`, `enabled`, `state_id` / `sublocation_id` / `video_id` (all nullable FKs — at most one set, this is the targeting scope), `created_by`, `created_at`, `updated_at`
 - **ad_impressions**: `impression_id`, `ad_id` (FK), `video_id` (nullable FK), `kind` (`impression` | `click`), `created_at`
@@ -874,6 +876,12 @@ v1's `camera`/`location` shapes become them.
     them, and then asks the API for the address when that is blank; a
     refusal, timeout or unsupported browser says so and changes nothing. A
     fix rougher than 200 m says how rough it is.
+  - **What is sent** (`positionInput`, DAN-636): coordinates filled in by a
+    pick are sent as the pick's `place_id`, never as coordinates, and the API
+    looks them up again itself. Typing in a coordinate field or "Find my
+    location" forgets the place. An edit leaves out coordinates that still
+    read as the stored row's, so saving a name neither drops the place nor
+    undoes a refresh made since the form was opened.
   - Answers are applied against what the form says when they **arrive**, so
     a late one never overwrites something typed since.
   - Typing is debounced (`TYPING_SETTLE_MS`, 250 ms, from 3 letters). One
@@ -2900,11 +2908,13 @@ types or where they stand is in no URL and no request log. The contract is
   response. The geocoder takes it in the URL, so `send` strips the address
   from every transport error, and `GoogleError` carries Google's status words
   and never its message. Nothing is cached.
-- **`fillCoordinates` is the one rule** for coordinates the API sets by
+- **`lookUpCoordinates` is the one rule** for coordinates the API sets by
   itself, called by all four writes (`create-account-location`,
-  `update-location`, `create-location`, `update-location-as-staff`): the
-  request has an address, gives no coordinates, and none are stored → the
-  address is looked up (4 s at most) and its position stored. Coordinates
+  `update-location`, `create-location`, `update-location-as-staff`). With a
+  `place_id` it stores that place's position (next point). Otherwise
+  (`fillCoordinates`): the request has an address, gives no coordinates, and
+  none are stored → the address is looked up (4 s at most) and its position
+  stored. Coordinates
   given or stored always stand; clearing stored ones with `null` is honoured
   in that call. A lookup that is off, over the allowance, slow, failing or
   finds nothing never fails the save. `Locate` takes only a whole match
@@ -2913,13 +2923,56 @@ types or where they stand is in no URL and no request log. The contract is
 - **Allowance**: 60 a minute and 1000 a day per credential
   (`AddressLookupsPerMinute`, `AddressLookupsPerDay`), the fill included, on
   top of the ordinary limit; each lookup is billed by Google.
-- **Google's terms** limit how long content from it may be stored
-  (coordinates: 30 days; place ids: no limit). Saved locations keep them.
-  Place ids are not stored. Whether that use is covered is the owner's call.
+- **Coordinates that came from Google are kept current** (DAN-636). Google
+  allows its coordinates to be stored for 30 days and a place ID for good, so
+  a location whose `lat`/`lng` Google gave also stores the place ID and the
+  time of the fetch.
+  - **A place ID a caller sends is a request, never a claim.** The writes take
+    `place_id` (from `resolve-address`) **instead of** `coordinates`; both is
+    a 422. The API asks Google for the position itself and stores that, so a
+    place ID can never be attached to coordinates it does not belong to. It is
+    an explicit request, so unlike the address fill it refuses the write when
+    the lookup is off (503), fails (502), is over the allowance (429) or does
+    not know the id (422). Plain `coordinates` are the caller's own: no place
+    ID, and no job ever touches them.
+  - **Changed by hand, the place goes.** The trigger `trg_sublocations_google`
+    clears the four `google_*` columns when `lat` or `lng` changes without a
+    new `google_fetched_at`. It is in the database so that it holds for every
+    writer: the unversioned routes, and an older image after a rollback.
+    `trg_sublocations_updated` does not move `updated_at` for an update that
+    changed only `google_*` columns.
+  - **The job** (`places.Refresher`, `internal/places/refresh.go`, started
+    from `main.go`, first pass 2 minutes after boot, then hourly): locations
+    fetched 25 days ago or more, at most 5 a pass and 100 a day (a Redis
+    counter, `places:refresh:day`, shared by all servers; no answer from it,
+    no call), inside the project's cap of 300 Place Details calls a day. It
+    asks for `id,location` only. A place ID Google answers with a newer one is
+    replaced. A write is guarded by the place ID and fetch time that were
+    read, so an edit made meanwhile wins.
+  - **It never deletes or blanks coordinates.** A failure leaves them, marks
+    the row `failed` and is tried again next pass; a place Google no longer
+    knows is marked `gone`, reported, and asked again weekly, and nothing is
+    guessed. One WARN a pass, with the location ids that are gone. A business
+    that Google says moved elsewhere is not followed: the camera did not.
+  - A refresh that moved a location flushes `videos:*`, `sublocations:*` and
+    `states:*` like any write, and the weather recorder looks its station up
+    again as it does for any change. It sends no `location.updated` webhook.
+  - **Staff see it** at `list-google-coordinates`, `GET
+    /v1/staff/google-coordinates`: coordinates past 30 days and places that
+    are gone, or every one with `all=true`. No other response carries a stored
+    place ID (`resolve-address` answers the one just looked up).
+  - Without `GOOGLE_MAPS_KEY` there is no job: stored Google coordinates only
+    get older, and the staff list says `refreshing: false`.
+  - The saved `address` text is not refreshed. A picked suggestion's wording is
+    Google's too, and its terms name only coordinates and place IDs as storable.
 - **Tests**: `internal/places/google_test.go` (`httptest`, hand-written
   payloads from the documented shapes; nothing private in an error; no
   redirect), `apiv1/addresses_test.go` (who may ask, 503, 502, 429, the fill
-  rule through all four writes, the spec), `lib/locationLookup.test.ts` and
+  rule through all four writes, the spec), `internal/places/refresh_test.go`
+  (the job on a fake clock), `apiv1/google_coordinates_test.go` (`place_id` on
+  the writes, the staff list), `cmd/server/places_test.go`,
+  `sql/google_places_test.go` (`TEST_DATABASE_URL`: the triggers and the
+  queries), `lib/locationLookup.test.ts`, `lib/v1/mappers.test.ts` and
   `lib/api.test.ts` in `web-next`.
 
 ### Still source (cameras on an outside stream)

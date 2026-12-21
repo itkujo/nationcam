@@ -136,6 +136,7 @@ type Store interface {
 	UpdateVideo(ctx context.Context, arg db.UpdateVideoParams) error
 	CreateSublocation(ctx context.Context, arg db.CreateSublocationParams) (db.CreateSublocationRow, error)
 	UpdateSublocation(ctx context.Context, arg db.UpdateSublocationParams) error
+	ListGoogleCoordinatesV1(ctx context.Context, arg db.ListGoogleCoordinatesV1Params) ([]db.ListGoogleCoordinatesV1Row, error)
 	ListStatesStaffV1(ctx context.Context, stateID *int32) ([]db.ListStatesStaffV1Row, error)
 	CreateState(ctx context.Context, arg db.CreateStateParams) (db.CreateStateRow, error)
 	UpdateState(ctx context.Context, arg db.UpdateStateParams) error

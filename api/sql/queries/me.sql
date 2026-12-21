@@ -57,16 +57,24 @@ GROUP BY sub.sublocation_id, s.name, s.slug;
 -- (DAN-627): pending + public, or, for a private location of a paying
 -- account, approved + private + auto_approved. No caller chooses them freely.
 -- name: CreateOwnerSublocation :one
-INSERT INTO sublocations (name, description, state_id, address, lat, lng, host_name, host_url, host_since, owner_id, account_id, status, visibility, auto_approved, review_reason)
+INSERT INTO sublocations (name, description, state_id, address, lat, lng, host_name, host_url, host_since, owner_id, account_id, status, visibility, auto_approved, review_reason,
+                          google_place_id, google_fetched_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, sqlc.arg(status), sqlc.arg(visibility), sqlc.arg(auto_approved),
-        sqlc.arg(review_reason))
+        sqlc.arg(review_reason), sqlc.narg(google_place_id), sqlc.narg(google_fetched_at))
 RETURNING sublocation_id;
 
 -- UpdateOwnerSublocation leaves status alone: an owner edit never re-enters
 -- or leaves review by itself.
 -- name: UpdateOwnerSublocation :exec
 UPDATE sublocations SET name = $2, description = $3, state_id = $4,
-       address = $5, lat = $6, lng = $7, host_name = $8, host_url = $9, host_since = $10
+       address = $5, lat = $6, lng = $7, host_name = $8, host_url = $9, host_since = $10,
+       -- Coordinates from Google come with their place ID and fetch time
+       -- (DAN-636). Left out, both stay, and the trg_sublocations_google
+       -- trigger drops them if the coordinates changed.
+       google_place_id = COALESCE(sqlc.narg(google_place_id), google_place_id),
+       google_fetched_at = COALESCE(sqlc.narg(google_fetched_at), google_fetched_at),
+       google_tried_at = CASE WHEN sqlc.narg(google_fetched_at)::timestamptz IS NULL THEN google_tried_at END,
+       google_refresh_error = CASE WHEN sqlc.narg(google_fetched_at)::timestamptz IS NULL THEN google_refresh_error END
 WHERE sublocation_id = $1;
 
 -- ListOwnerVideos lists the cameras the user can see through their
