@@ -1,0 +1,28 @@
+# The server under test: stock MediaMTX v1.22.1. Everything is bound to
+# 127.0.0.1; nothing here is a production setting (the draft of those is in ../portainer-stack.yml).
+logLevel: info
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: true
+metricsAddress: 127.0.0.1:9998
+pprof: false
+playback: true
+playbackAddress: 127.0.0.1:9996
+
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: 127.0.0.1:8554
+rtmp: true
+rtmpAddress: 127.0.0.1:1935
+srt: true
+srtAddress: 127.0.0.1:8890
+hls: true
+hlsAddress: 127.0.0.1:8888
+webrtc: false
+moq: false
+
+pathDefaults:
+  rtspTransport: tcp
+
+# No all_others: a path that was not added is refused.
+paths: {}
