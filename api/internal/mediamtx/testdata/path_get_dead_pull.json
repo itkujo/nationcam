@@ -1,0 +1,25 @@
+{
+  "name": "cam-3",
+  "confName": "cam-3",
+  "available": false,
+  "availableTime": null,
+  "online": true,
+  "onlineTime": "0001-01-01T00:00:00Z",
+  "recording": false,
+  "source": {
+    "type": "rtspSource",
+    "id": ""
+  },
+  "tracks2": [],
+  "readerCount": 0,
+  "inboundBytes": 0,
+  "outboundBytes": 0,
+  "inboundFramesInError": 0,
+  "forwardDestCount": 0,
+  "ready": false,
+  "readyTime": null,
+  "bytesReceived": 0,
+  "bytesSent": 0,
+  "tracks": [],
+  "readers": []
+}

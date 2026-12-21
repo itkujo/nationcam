@@ -1,0 +1,4 @@
+{
+  "status": "error",
+  "error": "invalid 'forward': entry 0: unsupported scheme 'http', supported ones are rtmp, rtmps, rtsp, rtsps, srt, moqt, whip and whips"
+}

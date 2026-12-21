@@ -1,0 +1,17 @@
+# The "camera": a second stock MediaMTX that only serves RTSP. A test clip is
+# published to it once and the server under test pulls from it, as it would
+# from a real camera.
+logLevel: warn
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: 127.0.0.1:18554
+rtmp: false
+srt: false
+hls: false
+webrtc: false
+moq: false
+# The API is only used to see when the clip is up.
+api: true
+apiAddress: 127.0.0.1:19997
+paths:
+  cam:
