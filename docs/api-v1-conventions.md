@@ -1272,6 +1272,8 @@ and tokens.
 | `get-location-lightning` | `GET /locations/{location_id}/lightning` | `read:weather` |
 | `list-location-lightning-strikes` | `GET /locations/{location_id}/lightning/strikes` | `read:weather` |
 | `list-location-alerts` | `GET /locations/{location_id}/alerts` | `read:weather` |
+| `list-location-radar-frames` | `GET /locations/{location_id}/radar/frames` | `read:weather` |
+| `get-location-radar-frame` | `GET /locations/{location_id}/radar/frames/{file}` | `read:weather` |
 | `list-account-site-conditions` | `GET /accounts/{account_id}/site-conditions` | `read:weather` |
 | `list-location-observations` | `GET /locations/{location_id}/observations?from=&to=&source=&limit=&cursor=` | `read:weather` |
 | `list-location-alert-history` | `GET /locations/{location_id}/alerts/history?from=&to=&limit=&cursor=` | `read:weather` |
@@ -1325,7 +1327,8 @@ and tokens.
   none of the three. At most 500 locations.
 - **Caching.** Every response, success or error (a 403, 404 or 503
   included), is `Cache-Control: private, no-store`, or `no-store` for
-  lightning and strikes. Server-side, a location read this way
+  lightning and strikes; only a radar picture itself is `private,
+  max-age=3600`. Server-side, a location read this way
   is cached under its id (`conditions:loc:{id}`, `alerts:loc:{id}`), never its
   slug, and a slug cannot contain `:`, so no public route can read those keys.
   Current weather is cached by coordinates rounded to two decimals, as on the
@@ -1335,6 +1338,44 @@ and tokens.
   Open-Meteo.com".
 - **The conditions of a single photo** are under "Archive", "Conditions on
   frames".
+
+### Radar
+
+NOAA weather radar around a location (DAN-641): what the National Weather
+Service's radars see, not a forecast.
+
+```text
+GET /locations/{location_id}/radar/frames
+{ data: [{ time, url }],                       oldest first, the last the newest
+  picture: { width_px, height_px, miles_per_pixel, site_x, site_y },
+  scale: [{ dbz, color }],
+  source: "Radar: NOAA/National Weather Service" }
+
+GET /locations/{location_id}/radar/frames/20270301T115400Z.png      image/png
+```
+
+- **The list** covers the last hour, a picture about every five minutes, plus
+  the newest, usually one to four minutes old. Read it again every two minutes
+  at most: NOAA has nothing newer in between.
+- **The picture** is 480 by 480 pixels, north up, reaching 40 miles from the
+  location to each side at the same scale in every direction. A circle of N
+  miles has a radius of `N / miles_per_pixel` pixels around `site_x`, `site_y`.
+  It is transparent where no precipitation was seen, which includes places no
+  radar sees. Nothing is drawn on it.
+- **Use the `url`.** Any time that is not on NOAA's list answers 404 `radar
+  frame not found`: a made-up time would otherwise come back empty and read as
+  "no rain".
+- **Who may read** and the 403 and 404 answers are those of the other readings
+  above. Also 404 outside the lower 48 states, Alaska, Hawaii, Puerto Rico and
+  the Caribbean, and Guam. 503 `unavailable` when NOAA cannot be reached or its
+  newest picture is more than 30 minutes old: unknown, never "no rain".
+- **Rate limit.** A sign-in session's picture requests are not counted, like
+  the camera stills; a token's are.
+- **Where the location goes.** Nowhere: NOAA is asked for a whole square degree
+  or more of the map, the same for every location in it.
+- **Credit.** Show `source` with the pictures. NWS data is in the public domain;
+  do not present an altered picture as NOAA's.
+- **AI connector.** The list is a tool; the picture, being a file, is not.
 
 ### History and weather days
 

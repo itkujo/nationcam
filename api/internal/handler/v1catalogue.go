@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,6 +18,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/db"
 	"github.com/brandon-relentnet/nationcam/api/internal/lightning"
 	mw "github.com/brandon-relentnet/nationcam/api/internal/middleware"
+	"github.com/brandon-relentnet/nationcam/api/internal/radar"
 )
 
 // What /api/v1's public catalogue borrows from the unversioned public routes
@@ -153,6 +155,7 @@ func v1Catalogue(d apiv1.Deps, pool *pgxpool.Pool, c *cache.Cache, azuracastURL 
 	)
 	// A member's read of a location by id (DAN-588): the same cores, no slug.
 	d.SiteFeed = v1SiteFeed(c, lightningStore)
+	d.Radar = radar.NewService(radar.NewNOAA(), c, time.Now)
 	d.AudioStations = v1AudioStations(AudioStations(pool, c, azuracastURL))
 	d.Ad = v1Ad(pool, c)
 	d.CheckSubmission = v1CheckSubmission

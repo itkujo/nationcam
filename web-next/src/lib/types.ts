@@ -242,6 +242,31 @@ export interface LightningStrike {
   bearing_deg: number
 }
 
+/** One weather radar picture around a location (DAN-641). `url` is a
+ *  browser-facing path that needs the bearer token. */
+export interface RadarFrame {
+  time: string
+  url: string
+}
+
+/** The last hour's radar pictures around a location, oldest first, and how to
+ *  draw on them: `GET /locations/{id}/radar/frames`. */
+export interface SiteRadar {
+  data: Array<RadarFrame>
+  picture: {
+    width_px: number
+    height_px: number
+    miles_per_pixel: number
+    /** Where the site is in the picture, in pixels from the top left. */
+    site_x: number
+    site_y: number
+  }
+  /** The colours, from weak to strong echoes. */
+  scale: Array<{ dbz: number; color: string }>
+  /** The credit to show with the pictures. */
+  source: string
+}
+
 /**
  * A weather sample the recorder stored (DAN-587): which source it came from
  * and what kind of value it is. `open-meteo` is a weather model's value for
