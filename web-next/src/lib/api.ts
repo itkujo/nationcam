@@ -1,3 +1,4 @@
+import type { Coordinates, PlaceDetails, Suggestion } from './locationLookup'
 import type { StaffAnalyticsReport } from '@/lib/analytics'
 import type { Projection } from '@/lib/dewarp/projection'
 import type { AccountPlanChange } from '@/lib/plans'
@@ -1625,6 +1626,51 @@ export function deleteMySublocation(
   token?: string | null,
 ): Promise<void> {
   return v1<void>('DELETE', `/locations/${id}`, token)
+}
+
+/* ──── Address lookup (DAN-635) ──── */
+
+/** Addresses matching what is typed. `session` is one id per search, the
+ *  same for the `resolveAddress` that ends it. 503 when the server has no
+ *  address lookup. */
+export async function suggestAddresses(
+  text: string,
+  session: string,
+  token?: string | null,
+): Promise<Array<Suggestion>> {
+  const { data } = await v1<{ data: Array<Suggestion> }>(
+    'POST',
+    '/addresses/suggest',
+    token,
+    { text, session_token: session },
+  )
+  return data
+}
+
+/** The full address and position of a suggestion. */
+export function resolveAddress(
+  id: string,
+  session: string,
+  token?: string | null,
+): Promise<PlaceDetails> {
+  return v1<PlaceDetails>('POST', '/addresses/resolve', token, {
+    id,
+    session_token: session,
+  })
+}
+
+/** The address at a position; 404 where there is none. */
+export async function fetchAddressAt(
+  coordinates: Coordinates,
+  token?: string | null,
+): Promise<string> {
+  const { address } = await v1<{ address: string }>(
+    'POST',
+    '/addresses/reverse',
+    token,
+    { coordinates },
+  )
+  return address
 }
 
 /** The cameras the caller can view through their accounts, any status. */

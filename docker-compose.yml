@@ -88,6 +88,9 @@ services:
       # at each location of an account whose plan records it. false is the
       # kill switch; nothing already recorded is touched.
       WEATHER_RECORDER_ENABLED: ${WEATHER_RECORDER_ENABLED:-true}
+      # Google key for address lookup (/api/v1/addresses/*, DAN-635): server
+      # side only, Places API (New) and Geocoding API. Empty: lookup is off.
+      GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_KEY:-}
       # A commercial Open-Meteo API key. The recorder calls Open-Meteo only
       # when this is set (its free API is for non-commercial use only); unset,
       # it records from the NWS and GOES only, whatever the next line says.
@@ -162,9 +165,6 @@ services:
         VITE_ERRORS_URL: ${VITE_ERRORS_URL:-}
         VITE_ANALYTICS_URL: ${VITE_ANALYTICS_URL:-}
         VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
-        # Google Maps browser key (public, referrer-restricted) for address
-        # suggestions on the location forms; empty = a plain address field.
-        VITE_GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_KEY:-}
         # Sign-in provider, baked into the client bundle (see AGENTS.md
         # "Sign-in provider settings"). Leave AUTH_AUTHORITY empty to sign in
         # through Logto from the three LOGTO_* values below. The admin claim

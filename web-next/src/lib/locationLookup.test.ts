@@ -5,12 +5,11 @@ import {
   foundMessage,
   locate,
   locateErrorMessage,
-  mapsScriptUrl,
   pickPatch,
   reversePatch,
   suggestionQuery,
 } from './locationLookup'
-import type { ImportLibrary } from './locationLookup'
+import { ApiV1Error } from './v1/http'
 
 const blank = { address: '', lat: '', lng: '' }
 const marina = {
@@ -49,13 +48,13 @@ describe('pickPatch', () => {
     )
   })
 
-  it('keeps the suggestion text and leaves coordinates when Google has none', () => {
+  it('keeps the suggestion text when the address comes back empty', () => {
     expect(
       pickPatch({ ...blank, address: picked }, picked, {
-        address: null,
-        coordinates: null,
+        ...marina,
+        address: '',
       }),
-    ).toEqual({ address: picked })
+    ).toMatchObject({ address: picked, lat: '29.277' })
   })
 })
 
@@ -69,12 +68,11 @@ describe('reversePatch', () => {
     })
   })
 
-  it('leaves a written address, moved coordinates and no result alone', () => {
+  it('leaves a written address, and moved coordinates alone', () => {
     expect(reversePatch({ address: 'Mine', ...at }, found, 'A St')).toEqual({})
     expect(
       reversePatch({ ...blank, lat: '1', lng: at.lng }, found, 'A St'),
     ).toEqual({})
-    expect(reversePatch({ address: '', ...at }, found, null)).toEqual({})
   })
 })
 
@@ -132,112 +130,63 @@ describe('locate', () => {
 })
 
 describe('createAddressLookup', () => {
-  function google() {
-    const tokens: Array<object> = []
-    const requests: Array<{ input: string; sessionToken: object }> = []
-    const fields: Array<Array<string>> = []
-    const place = {
-      formattedAddress: marina.address,
-      location: { lat: () => 29.277, lng: () => -89.354 },
-      fetchFields: (o: { fields: Array<string> }) => {
-        fields.push(o.fields)
-        return Promise.resolve()
-      },
-    }
-    const libraries = {
-      places: {
-        AutocompleteSessionToken: class {
-          constructor() {
-            tokens.push(this)
-          }
+  function setup(answer: () => Promise<Array<{ id: string; text: string }>>) {
+    const calls: Array<Array<unknown>> = []
+    let n = 0
+    const lookup = createAddressLookup(
+      {
+        suggest: (...a) => {
+          calls.push(['suggest', ...a])
+          return answer()
         },
-        AutocompleteSuggestion: {
-          fetchAutocompleteSuggestions: (r: (typeof requests)[number]) => {
-            requests.push(r)
-            return Promise.resolve({
-              suggestions: [
-                {
-                  placePrediction: {
-                    placeId: 'p1',
-                    text: { text: 'Venice Marina' },
-                    toPlace: () => place,
-                  },
-                },
-                { placePrediction: null },
-              ],
-            })
-          },
+        resolve: (...a) => {
+          calls.push(['resolve', ...a])
+          return Promise.resolve(marina)
+        },
+        addressAt: (...a) => {
+          calls.push(['addressAt', ...a])
+          return Promise.resolve(marina.address)
         },
       },
-      geocoding: {
-        Geocoder: class {
-          geocode({ location }: { location: { lat: number } }) {
-            return location.lat === 0
-              ? Promise.reject(new Error('ZERO_RESULTS'))
-              : Promise.resolve({
-                  results: [{ formatted_address: marina.address }],
-                })
-          }
-        },
-      },
-    }
-    const load = vi.fn(() =>
-      Promise.resolve(((name: 'places' | 'geocoding') =>
-        Promise.resolve(libraries[name])) as unknown as ImportLibrary),
+      () => `s${++n}`,
     )
-    return { load, tokens, requests, fields }
+    return { calls, lookup }
   }
-
-  it('is nothing at all without a key, and loads nothing', () => {
-    const g = google()
-    for (const key of [undefined, '', '  ']) {
-      expect(createAddressLookup(key, g.load)).toBeNull()
-    }
-    expect(g.load).not.toHaveBeenCalled()
-  })
-
-  it('loads Google only when asked to', () => {
-    const g = google()
-    const lookup = createAddressLookup(' k ', g.load)
-    expect(g.load).not.toHaveBeenCalled()
-    lookup?.load()
-    expect(g.load).toHaveBeenCalledWith('k')
-  })
+  const hit = { id: 'p1', text: 'Venice Marina' }
 
   it('uses one session token per search and a new one after a pick', async () => {
-    const g = google()
-    const lookup = createAddressLookup('k', g.load)!
+    const { calls, lookup } = setup(() => Promise.resolve([hit]))
     await lookup.suggest('ven')
-    const [hit, ...rest] = await lookup.suggest('venice')
-    expect(rest).toEqual([])
-    expect(hit.text).toBe('Venice Marina')
-    expect(g.tokens).toHaveLength(1)
-    expect(g.requests[1].sessionToken).toBe(g.requests[0].sessionToken)
-
-    expect(await hit.details()).toEqual({
-      address: marina.address,
-      coordinates: { lat: 29.277, lng: -89.354 },
-    })
-    expect(g.fields).toEqual([['formattedAddress', 'location']])
+    expect(await lookup.suggest('venice')).toEqual([hit])
+    expect(await lookup.resolve(hit)).toEqual(marina)
     await lookup.suggest('grand isle')
-    expect(g.tokens).toHaveLength(2)
-    expect(g.requests[2].sessionToken).toBe(g.tokens[1])
+    expect(calls).toEqual([
+      ['suggest', 'ven', 's1'],
+      ['suggest', 'venice', 's1'],
+      ['resolve', 'p1', 's1'],
+      ['suggest', 'grand isle', 's2'],
+    ])
   })
 
-  it('finds the address at a position', async () => {
-    const lookup = createAddressLookup('k', google().load)!
-    expect(await lookup.addressAt({ lat: 29, lng: -89 })).toBe(marina.address)
-    await expect(lookup.addressAt({ lat: 0, lng: 0 })).rejects.toThrow()
+  it('stops asking once the server has no lookup', async () => {
+    for (const status of [503, 404]) {
+      const { calls, lookup } = setup(() =>
+        Promise.reject(new ApiV1Error(status, 'unavailable', 'x', null)),
+      )
+      await expect(lookup.suggest('ven')).rejects.toThrow()
+      expect(await lookup.suggest('venice')).toEqual([])
+      expect(calls).toHaveLength(1)
+    }
   })
-})
 
-describe('mapsScriptUrl', () => {
-  it('is the async Maps JavaScript API with the key encoded', () => {
-    const url = new URL(mapsScriptUrl('a&b', 'cb'))
-    expect(url.origin + url.pathname).toBe(
-      'https://maps.googleapis.com/maps/api/js',
-    )
-    expect(url.searchParams.get('key')).toBe('a&b')
-    expect(url.searchParams.get('loading')).toBe('async')
+  it('keeps asking after a failure that passes', async () => {
+    for (const status of [502, 429]) {
+      const { calls, lookup } = setup(() =>
+        Promise.reject(new ApiV1Error(status, 'x', 'x', null)),
+      )
+      await expect(lookup.suggest('ven')).rejects.toThrow()
+      await expect(lookup.suggest('venice')).rejects.toThrow()
+      expect(calls).toHaveLength(2)
+    }
   })
 })

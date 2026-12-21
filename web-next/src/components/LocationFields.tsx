@@ -17,18 +17,18 @@ import {
   reversePatch,
   suggestionQuery,
 } from '@/lib/locationLookup'
+import { useAuth } from '@/hooks/useAuth'
+import { fetchAddressAt, resolveAddress, suggestAddresses } from '@/lib/api'
 import { Settler } from '@/lib/settle'
 
 /* ════════════════════════════════════════════════
    Where a location is (DAN-635): one address line, a
    "Find my location" button and the coordinates. Used by
-   every location form, the owner's and the staff's. With
-   VITE_GOOGLE_MAPS_KEY set the address suggests as you
-   type; without it, or when Google cannot be reached, it
-   is a plain field. The rules are lib/locationLookup.ts.
+   every location form, the owner's and the staff's. The
+   address suggests as you type, from the API; when the
+   API has no address lookup it is a plain field. The
+   rules are lib/locationLookup.ts.
    ════════════════════════════════════════════════ */
-
-const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
 
 export default function LocationFields({
   value,
@@ -45,16 +45,24 @@ export default function LocationFields({
   change.current = onChange
   const mounted = useRef(true)
 
-  const [lookup] = useState<AddressLookup | null>(() =>
-    createAddressLookup(MAPS_KEY),
+  const { getToken } = useAuth()
+  const token = useRef(getToken)
+  token.current = getToken
+  const [lookup] = useState(() =>
+    createAddressLookup({
+      suggest: async (text, session) =>
+        suggestAddresses(text, session, await token.current()),
+      resolve: async (id, session) =>
+        resolveAddress(id, session, await token.current()),
+      addressAt: async (c) => fetchAddressAt(c, await token.current()),
+    }),
   )
   useEffect(() => {
     mounted.current = true
-    lookup?.load()
     return () => {
       mounted.current = false
     }
-  }, [lookup])
+  }, [])
 
   const [locating, setLocating] = useState(false)
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
@@ -79,7 +87,7 @@ export default function LocationFields({
     }
     apply(coordinateFields(found.coordinates))
     setMsg({ text: foundMessage(found.accuracy), ok: true })
-    if (lookup && latest.current.address.trim() === '') {
+    if (latest.current.address.trim() === '') {
       try {
         const address = await lookup.addressAt(found.coordinates)
         apply(reversePatch(latest.current, found.coordinates, address))
@@ -92,7 +100,7 @@ export default function LocationFields({
   const pick = async (s: Suggestion) => {
     apply({ address: s.text })
     try {
-      const details = await s.details()
+      const details = await lookup.resolve(s)
       apply(pickPatch(latest.current, s.text, details))
     } catch {
       // The suggestion's own text stays in the field.
@@ -156,8 +164,8 @@ export default function LocationFields({
   )
 }
 
-/** The address line; a combobox over Google's suggestions with a lookup, a
- *  plain field without one. */
+/** The address line: a combobox over the suggestions, which is a plain field
+ *  while there are none. */
 function AddressField({
   value,
   lookup,
@@ -165,7 +173,7 @@ function AddressField({
   onPick,
 }: {
   value: string
-  lookup: AddressLookup | null
+  lookup: AddressLookup
   onChange: (v: string) => void
   onPick: (s: Suggestion) => void
 }) {
@@ -184,7 +192,6 @@ function AddressField({
   }
 
   useEffect(() => {
-    if (!lookup) return
     const s = new Settler<string>(TYPING_SETTLE_MS, (query) => {
       const mine = ++wanted.current
       lookup.suggest(query).then(
@@ -194,7 +201,7 @@ function AddressField({
           setActive(-1)
         },
         () => {
-          // Google did not answer: the field is still a field.
+          // No answer: the field is still a field.
           if (wanted.current === mine) setSuggestions([])
         },
       )
@@ -205,17 +212,6 @@ function AddressField({
       s.cancel()
     }
   }, [lookup])
-
-  if (!lookup) {
-    return (
-      <FormField
-        label="Address"
-        value={value}
-        onChange={onChange}
-        placeholder="Optional"
-      />
-    )
-  }
 
   const type = (typed: string) => {
     onChange(typed)
@@ -261,7 +257,7 @@ function AddressField({
           onChange={(e) => type(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={close}
-          placeholder="Start typing an address (optional)"
+          placeholder="Optional"
         />
         {open && (
           <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-md border border-border bg-surface0 shadow-lg">
@@ -290,7 +286,8 @@ function AddressField({
                 </li>
               ))}
             </ul>
-            {/* Google requires its name beside suggestions shown off a map. */}
+            {/* The API's suggestions are Google's, which requires its name
+                beside them. */}
             <p
               translate="no"
               className="mb-0 border-t border-border bg-white px-3.5 py-1.5 text-right font-sans text-xs font-normal whitespace-nowrap text-[#5E5E5E]"

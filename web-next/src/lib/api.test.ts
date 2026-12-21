@@ -688,6 +688,25 @@ describe('the dashboard', () => {
     })
   })
 
+  it('looks addresses up through the API, signed in, never in the URL', async () => {
+    const place = { address: '1 Pier Rd', coordinates: { lat: 29, lng: -89 } }
+    routes['POST /v1/addresses/suggest'] = () => ({
+      data: [{ id: 'p1', text: '1 Pier' }],
+    })
+    routes['POST /v1/addresses/resolve'] = () => place
+    routes['POST /v1/addresses/reverse'] = () => ({ address: '1 Pier Rd' })
+    expect(await api.suggestAddresses('1 pi', 's', 'tok')).toEqual([
+      { id: 'p1', text: '1 Pier' },
+    ])
+    expect(await api.resolveAddress('p1', 's', 'tok')).toEqual(place)
+    expect(await api.fetchAddressAt(place.coordinates, 'tok')).toBe('1 Pier Rd')
+    expect(calls.map((c) => c.body)).toEqual([
+      { text: '1 pi', session_token: 's' },
+      { id: 'p1', session_token: 's' },
+      { coordinates: { lat: 29, lng: -89 } },
+    ])
+  })
+
   it("gives the API's reason when a location cannot be deleted", async () => {
     const reason =
       'this location still has 2 camera(s); delete them or move them to another location first'

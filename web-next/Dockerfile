@@ -35,8 +35,6 @@ ARG VITE_COMMAND_URL=""
 ARG VITE_ERRORS_URL=""
 ARG VITE_ANALYTICS_URL=""
 ARG VITE_UMAMI_WEBSITE_ID=""
-# Google Maps browser key for address suggestions on the location forms (src/lib/locationLookup.ts); empty = a plain address field.
-ARG VITE_GOOGLE_MAPS_KEY=""
 
 RUN echo "Building with VITE_AUTH_AUTHORITY=$VITE_AUTH_AUTHORITY VITE_LOGTO_ENDPOINT=$VITE_LOGTO_ENDPOINT" && \
     npm run build

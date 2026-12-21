@@ -13,6 +13,7 @@ import (
 	"github.com/brandon-relentnet/nationcam/api/internal/lightning"
 	"github.com/brandon-relentnet/nationcam/api/internal/logtoadmin"
 	mw "github.com/brandon-relentnet/nationcam/api/internal/middleware"
+	"github.com/brandon-relentnet/nationcam/api/internal/places"
 	"github.com/brandon-relentnet/nationcam/api/internal/restreamer"
 	"github.com/brandon-relentnet/nationcam/api/internal/siteweather"
 	"github.com/brandon-relentnet/nationcam/api/internal/stamp"
@@ -47,7 +48,9 @@ var v1StillClient = NewSnapshotClient()
 // weatherRecorder is the weather recorder as staff see it (DAN-587); nil
 // (tests) makes that operation answer 503. weatherBackfill is its staff gap
 // fill of one location (DAN-577 step 5); nil answers 503 the same way.
-func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []string, rc *restreamer.Client, streamerAPIKey string, proxyExtraHosts []string, azuracastURL string, uploadsDir string, snapshots *archive.Store, la *logtoadmin.Client, opsAPIKey string, lightningStore *lightning.Store, siteAPIKey string, siteRatePerMinute int, legacyRoutes bool, archiveStats *archive.Stats, archiveUsage *archive.UsageTracker, payments *billing.Payments, billingReturnOrigin string, weatherRecorder func(context.Context) (siteweather.Health, error), weatherBackfill func(ctx context.Context, locationID int32, from, to time.Time) (siteweather.FillResult, error), analyticsSvc *analytics.Service) *chi.Mux {
+// addressLookup is the address lookup service (DAN-635); nil without
+// GOOGLE_MAPS_KEY, and its operations then answer 503.
+func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []string, rc *restreamer.Client, streamerAPIKey string, proxyExtraHosts []string, azuracastURL string, uploadsDir string, snapshots *archive.Store, la *logtoadmin.Client, opsAPIKey string, lightningStore *lightning.Store, siteAPIKey string, siteRatePerMinute int, legacyRoutes bool, archiveStats *archive.Stats, archiveUsage *archive.UsageTracker, payments *billing.Payments, billingReturnOrigin string, weatherRecorder func(context.Context) (siteweather.Health, error), weatherBackfill func(ctx context.Context, locationID int32, from, to time.Time) (siteweather.FillResult, error), analyticsSvc *analytics.Service, addressLookup places.Provider) *chi.Mux {
 	r := chi.NewRouter()
 
 	// Global middleware.
@@ -87,6 +90,7 @@ func NewRouter(pool *pgxpool.Pool, c *cache.Cache, auth *mw.Auth, corsOrigins []
 			StreamState: streamStateProber(rc, time.Now),
 			Streams:     v1Streams(rc),
 			Limits:      ownerLimits,
+			Places:      addressLookup,
 			// Card payment (DAN-627, the payment step). nil until the
 			// STRIPE_* settings are all there: a company account a customer
 			// makes is then not billed, like one staff make. With a provider

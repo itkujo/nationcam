@@ -1,24 +1,21 @@
 /* ════════════════════════════════════════════════
    Finding a location for the location forms (DAN-635):
-   the device's own position, and Google's address
-   suggestions. The rules (what a pick may change, the
-   wording of a failure) are pure; Google's script is
-   asked for only by `createAddressLookup(...).load()`,
-   which a form calls when it opens, and never without a
-   key. Everything typed or found goes from the browser
-   to Google and nowhere else.
+   the device's own position, and address suggestions
+   from the API. What a pick may change and the wording
+   of a failure are pure rules here; the lookup itself is
+   /api/v1/addresses/* (lib/api.ts). The API also fills in
+   the coordinates of a location saved with an address
+   alone, whoever saves it.
    ════════════════════════════════════════════════ */
+import { ApiV1Error } from './v1/http'
 
 /** The three fields as the forms hold them: strings, blank = not set. */
 export type PlaceFields = { address: string; lat: string; lng: string }
 
 export type Coordinates = { lat: number; lng: number }
 
-/** What Google said about a picked suggestion. */
-export type PlaceDetails = {
-  address: string | null
-  coordinates: Coordinates | null
-}
+/** A picked suggestion, resolved. */
+export type PlaceDetails = { address: string; coordinates: Coordinates }
 
 /** Shorter input than this is not worth a request. */
 export const MIN_QUERY = 3
@@ -38,7 +35,7 @@ export function coordinateFields(
   return { lat: coordinateText(c.lat), lng: coordinateText(c.lng) }
 }
 
-/** What to ask Google for, or null when there is too little to go on. */
+/** What to ask suggestions for, or null when there is too little to go on. */
 export function suggestionQuery(typed: string): string | null {
   const q = typed.trim()
   return q.length >= MIN_QUERY ? q : null
@@ -58,7 +55,7 @@ export function pickPatch(
 ): Partial<PlaceFields> {
   if (now.address !== picked) return {}
   const patch: Partial<PlaceFields> = { address: place.address || picked }
-  if (place.coordinates && now.lat.trim() === '' && now.lng.trim() === '') {
+  if (now.lat.trim() === '' && now.lng.trim() === '') {
     Object.assign(patch, coordinateFields(place.coordinates))
   }
   return patch
@@ -69,10 +66,10 @@ export function pickPatch(
 export function reversePatch(
   now: PlaceFields,
   found: Coordinates,
-  address: string | null,
+  address: string,
 ): Partial<PlaceFields> {
   const at = coordinateFields(found)
-  if (!address || now.address.trim() !== '') return {}
+  if (now.address.trim() !== '') return {}
   if (now.lat !== at.lat || now.lng !== at.lng) return {}
   return { address }
 }
@@ -130,152 +127,53 @@ export function locate(
   })
 }
 
-/* ──── Google ──── */
+/* ──── The API's address lookup ──── */
 
-// The parts of the Maps JavaScript API used here (Places API (New) and the
-// geocoder); no types package for four calls.
-type LatLng = { lat: () => number; lng: () => number }
-type GooglePlace = {
-  formattedAddress?: string | null
-  location?: LatLng | null
-  fetchFields: (o: { fields: Array<string> }) => Promise<unknown>
-}
-type GooglePrediction = {
-  placeId: string
-  text: { text: string }
-  toPlace: () => GooglePlace
-}
-type PlacesLibrary = {
-  AutocompleteSessionToken: new () => object
-  AutocompleteSuggestion: {
-    fetchAutocompleteSuggestions: (request: {
-      input: string
-      region: string
-      sessionToken: object
-    }) => Promise<{
-      suggestions: Array<{ placePrediction?: GooglePrediction | null }>
-    }>
-  }
-}
-type GeocodingLibrary = {
-  Geocoder: new () => {
-    geocode: (request: {
-      location: Coordinates
-    }) => Promise<{ results: Array<{ formatted_address: string }> }>
-  }
-}
-export type ImportLibrary = {
-  (name: 'places'): Promise<PlacesLibrary>
-  (name: 'geocoding'): Promise<GeocodingLibrary>
+export type Suggestion = { id: string; text: string }
+
+/** The three operations, as `lib/api.ts` calls them. */
+export type AddressApi = {
+  suggest: (text: string, session: string) => Promise<Array<Suggestion>>
+  resolve: (id: string, session: string) => Promise<PlaceDetails>
+  addressAt: (c: Coordinates) => Promise<string>
 }
 
-export type Suggestion = {
-  id: string
-  text: string
-  details: () => Promise<PlaceDetails>
-}
-
-export interface AddressLookup {
-  /** Fetch Google's script now, so the first suggestion is quick. */
-  load: () => void
-  suggest: (input: string) => Promise<Array<Suggestion>>
-  /** The address at a position, or null when Google has none. */
-  addressAt: (c: Coordinates) => Promise<string | null>
-}
-
-export function mapsScriptUrl(key: string, callback: string): string {
-  const query = new URLSearchParams({
-    key,
-    v: 'weekly',
-    loading: 'async',
-    callback,
-  })
-  return `https://maps.googleapis.com/maps/api/js?${query}`
-}
-
-const CALLBACK = '__ncMapsReady'
-let mapsPromise: Promise<ImportLibrary> | null = null
-
-/** Adds Google's script to the page, once. A failure is forgotten, so the
- *  next call tries again. */
-function loadMaps(key: string): Promise<ImportLibrary> {
-  mapsPromise ??= new Promise<ImportLibrary>((resolve, reject) => {
-    const script = document.createElement('script')
-    const w = window as unknown as Record<string, unknown>
-    w[CALLBACK] = () => {
-      const { maps } = w.google as { maps: { importLibrary: ImportLibrary } }
-      resolve(maps.importLibrary.bind(maps))
-    }
-    script.src = mapsScriptUrl(key, CALLBACK)
-    script.async = true
-    script.onerror = () => {
-      script.remove()
-      mapsPromise = null
-      reject(new Error('Google Maps could not be loaded'))
-    }
-    document.head.append(script)
-  })
-  return mapsPromise
+export type AddressLookup = {
+  suggest: (text: string) => Promise<Array<Suggestion>>
+  resolve: (s: Suggestion) => Promise<PlaceDetails>
+  addressAt: (c: Coordinates) => Promise<string>
 }
 
 /**
- * The address lookup for one open form, or null with no key: the address is
- * then a plain field and nothing is ever requested. One session token covers
- * the typing up to a pick and is then replaced, which is how Google bills a
- * whole search as one.
+ * The address lookup of one open form. One session token covers the typing
+ * up to a pick and is then replaced, which is how a whole search is billed
+ * as one. Once the server says it has no lookup (503, or 404 from one that
+ * is older than it), suggestions are not asked for again: the address is
+ * then a plain field.
  */
 export function createAddressLookup(
-  key: string | undefined,
-  loadLibrary: (key: string) => Promise<ImportLibrary> = loadMaps,
-): AddressLookup | null {
-  const trimmed = key?.trim()
-  if (!trimmed) return null
-  let session: object | null = null
-
+  api: AddressApi,
+  newSession: () => string = () => crypto.randomUUID(),
+): AddressLookup {
+  let session: string | null = null
+  let off = false
   return {
-    load() {
-      loadLibrary(trimmed)
-        .then((importLibrary) => importLibrary('places'))
-        .catch(() => {})
+    async suggest(text) {
+      if (off) return []
+      session ??= newSession()
+      try {
+        return await api.suggest(text, session)
+      } catch (err) {
+        const status = err instanceof ApiV1Error ? err.status : 0
+        off = status === 503 || status === 404
+        throw err
+      }
     },
-    async suggest(input) {
-      const importLibrary = await loadLibrary(trimmed)
-      const { AutocompleteSessionToken, AutocompleteSuggestion } =
-        await importLibrary('places')
-      session ??= new AutocompleteSessionToken()
-      const { suggestions } =
-        await AutocompleteSuggestion.fetchAutocompleteSuggestions({
-          input,
-          region: 'us',
-          sessionToken: session,
-        })
-      return suggestions.flatMap(({ placePrediction: p }) =>
-        p
-          ? {
-              id: p.placeId,
-              text: p.text.text,
-              details: async () => {
-                session = null
-                const place = p.toPlace()
-                await place.fetchFields({
-                  fields: ['formattedAddress', 'location'],
-                })
-                return {
-                  address: place.formattedAddress ?? null,
-                  coordinates: place.location
-                    ? { lat: place.location.lat(), lng: place.location.lng() }
-                    : null,
-                }
-              },
-            }
-          : [],
-      )
+    resolve(s) {
+      const ended = session ?? newSession()
+      session = null
+      return api.resolve(s.id, ended)
     },
-    async addressAt(location) {
-      const importLibrary = await loadLibrary(trimmed)
-      const { Geocoder } = await importLibrary('geocoding')
-      const { results } = await new Geocoder().geocode({ location })
-      return results.length > 0 ? results[0].formatted_address : null
-    },
+    addressAt: (c) => api.addressAt(c),
   }
 }

@@ -122,6 +122,10 @@ type Config struct {
 	// conditions, air-quality and marine fetches to the customer hosts
 	// (handler.SetOpenMeteoKey). Never logged.
 	OpenMeteoAPIKey string
+	// GoogleMapsKey is the Google key for address lookup (GOOGLE_MAPS_KEY),
+	// a server key with the Places API (New) and the Geocoding API on. "":
+	// address lookup is not set up. Never logged.
+	GoogleMapsKey string
 	// WeatherRecorderSources is the sources the recorder may use
 	// (WEATHER_RECORDER_SOURCES, default "open-meteo,nws,goes-glm").
 	WeatherRecorderSources string
@@ -217,6 +221,7 @@ func Load() (*Config, error) {
 
 		WeatherRecorderEnabled: envBool("WEATHER_RECORDER_ENABLED", true),
 		OpenMeteoAPIKey:        strings.TrimSpace(os.Getenv("OPEN_METEO_API_KEY")),
+		GoogleMapsKey:          strings.TrimSpace(os.Getenv("GOOGLE_MAPS_KEY")),
 		WeatherRecorderSources: strings.TrimSpace(os.Getenv("WEATHER_RECORDER_SOURCES")),
 		NWSUserAgentContact:    strings.TrimSpace(os.Getenv("NWS_USER_AGENT_CONTACT")),
 
