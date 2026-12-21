@@ -45,9 +45,10 @@ services:
     ports:
       - "1935:1935/tcp" # RTMP
       - "8890:8890/udp" # SRT
-    # Neither program writes a file or needs a right of root's.
+    # Neither program writes a file or needs a right of root's. (No read_only
+    # here: Compose copies the settings below into the container, which that
+    # forbids.)
     user: "65532:65532"
-    read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 4g
