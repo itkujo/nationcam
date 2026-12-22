@@ -68,7 +68,7 @@ func TestEncode(t *testing.T) {
 		0.2, 0.3, 63.5, 99, // v
 		0, 5, none, 200, // gust
 	}
-	b, err := encode(v, Grid{Width: 2, Height: 2})
+	b, err := encode(Planes, v, Grid{Width: 2, Height: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestEncode(t *testing.T) {
 	if got := img.(*image.Gray); got.Rect != image.Rect(0, 0, 2, 6) || !bytes.Equal(got.Pix, want) {
 		t.Errorf("%v %v", got.Rect, got.Pix)
 	}
-	if _, err := encode(v[1:], Grid{Width: 2, Height: 2}); err == nil {
+	if _, err := encode(Planes, v[1:], Grid{Width: 2, Height: 2}); err == nil {
 		t.Error("a part of a field was taken for one")
 	}
 }
@@ -89,12 +89,12 @@ func TestFind(t *testing.T) {
 	const index = "1:0:d=2026122112:UGRD:10 m above ground:1 hour fcst:\n2:50:d=2026122112:VGRD:10 m above ground:1 hour fcst:\n" +
 		"3:50:d=2026122112:GUST:surface:1 hour fcst:\n4:99999999:d=2026122112:TMP:surface:1 hour fcst:\n"
 	of := step{noon, 1}
-	if a, b, err := find(index, of.inventory(fields[0])); a != 0 || b != 49 || err != nil {
+	if a, b, err := find(index, of.inventory(windFields[0])); a != 0 || b != 49 || err != nil {
 		t.Error(a, b, err)
 	}
 	for what, want := range map[string]string{
-		"an empty field": of.inventory(fields[1]), "a field too large": of.inventory(fields[2]),
-		"another hour": step{noon, 2}.inventory(fields[0]), "another run": step{clock(6, 0), 1}.inventory(fields[0]),
+		"an empty field": of.inventory(windFields[1]), "a field too large": of.inventory(windFields[2]),
+		"another hour": step{noon, 2}.inventory(windFields[0]), "another run": step{clock(6, 0), 1}.inventory(windFields[0]),
 	} {
 		if _, _, err := find(index, want); err == nil {
 			t.Error(what)
@@ -129,7 +129,7 @@ func world(t *testing.T) (*noaa, *Feed, *time.Time) {
 		return fmt.Sprintf("%s/%s/%d", srv.URL, run.Format("2006010215"), ahead)
 	}
 	now := clock(12, 0)
-	f := New(func() time.Time { return now })
+	f := New("wind", func() time.Time { return now })
 	f.states = []*state{{source: &src}}
 	f.run = func(context.Context) runner { return n.wgrib2 }
 	return n, f, &now
@@ -149,12 +149,12 @@ func (n *noaa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !n.runs[run[8:]+"+"+ahead]:
 		w.WriteHeader(http.StatusNotFound)
 	case index:
-		for i, field := range append(fields[:3:3], "TMP:surface") {
+		for i, field := range append(windFields[:3:3], "TMP:surface") {
 			fmt.Fprintf(w, "%d:%d:d=%s:%s:%s hour fcst:\n", i+1, 40*i, run, field, ahead)
 		}
 	default:
 		body := ""
-		for _, field := range append(fields[:3:3], "TMP:surface") {
+		for _, field := range append(windFields[:3:3], "TMP:surface") {
 			body += fmt.Sprintf("%-40s", fmt.Sprintf("d=%s:%s:%s", run, field, ahead))
 		}
 		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(body))

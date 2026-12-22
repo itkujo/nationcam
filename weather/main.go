@@ -1,7 +1,7 @@
 // The weather service (weather.nationcam.com): what NationCam's weather
 // screens are drawn on and with, kept out of the API so that serving large
 // public files never competes with it. Today that is the base map (DAN-646)
-// and the wind (DAN-652).
+// the wind (DAN-652) and the sea (DAN-658).
 //
 // Everything here is the same for everyone who may ask: whoever carries a pass
 // from the API (pass.go, DAN-650). It has no database and no idea who is
@@ -68,6 +68,7 @@ func main() {
 		}
 	})
 	jobs.Go(func() { s.wind.Run(ctx) })
+	jobs.Go(func() { s.swell.Run(ctx) })
 
 	srv := &http.Server{Addr: addr, Handler: s.routes(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
