@@ -13,5 +13,6 @@ describe('mapView', () => {
   it('follows a click', () => {
     expect(mapView('radar', { offered: true, ready: true })).toBe('radar')
     expect(mapView('wind', { offered: true, ready: false })).toBe('wind')
+    expect(mapView('swell', { offered: true, ready: true })).toBe('swell')
   })
 })

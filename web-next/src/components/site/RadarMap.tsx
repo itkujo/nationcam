@@ -22,8 +22,11 @@ import type { WeatherFetch } from '@/lib/baseMap'
 import type { SiteRadarMap } from '@/lib/types'
 import type { MapView } from '@/lib/mapView'
 import { RadarLayer } from '@/components/site/radarLayer'
+import { CrestLayer } from '@/components/weather/crestLayer'
+import { SeaColorLayer } from '@/components/weather/seaColorLayer'
 import { WindColorLayer } from '@/components/weather/windColorLayer'
 import { WindLayer } from '@/components/weather/windLayer'
+import { useSiteSwell } from '@/hooks/useSiteSwell'
 import { useSiteWind } from '@/hooks/useSiteWind'
 import { mapView } from '@/lib/mapView'
 import { fetchPrivateImage } from '@/lib/api'
@@ -39,6 +42,8 @@ import { RadarFrames } from '@/lib/radarFrames'
 import { legendGradient, loopAt, ringShapes, viewAround } from '@/lib/radarMap'
 import { formatAt } from '@/lib/siteHistory'
 import { WIND_SCALE, windGradient } from '@/lib/windScale'
+import { seaWords } from '@/lib/swellFeed'
+import { SWELL_SCALE, swellGradient } from '@/lib/swellScale'
 
 // Our own copy of the worker, served with the page's other files.
 setWorkerUrl(workerUrl)
@@ -154,7 +159,8 @@ const mapButton =
  * Radar on a real map (DAN-646): our own base map, NOAA's echoes smoothed
  * over it, the site and its rings, and the last hour as a blended loop. Where
  * the weather service has the wind of now for the site, a switch shows that
- * instead (DAN-652), and opens on it (DAN-657).
+ * instead (DAN-652), and opens on it (DAN-657); where it has sea near the site,
+ * the waves too (DAN-658).
  * Loaded only when the card comes near the screen, since the map library is
  * large. Everything it asks for is ours: this page's own address, and the
  * weather service for the ground (lib/baseMap.ts). `onFail` is called when
@@ -183,6 +189,7 @@ export default function RadarMap({
   const map = useRef<MapLibre | null>(null)
   const layer = useRef<RadarLayer | null>(null)
   const windLayers = useRef<[WindColorLayer, WindLayer] | null>(null)
+  const seaLayers = useRef<[SeaColorLayer, CrestLayer] | null>(null)
   const latest = useRef({ getToken, onFail })
   latest.current = { getToken, onFail }
 
@@ -201,8 +208,13 @@ export default function RadarMap({
   // The wind's picture is fetched at once, unless the radar was chosen.
   const wind = useSiteWind(site, askWeather, picked !== 'radar')
   const mode = mapView(picked, { offered: wind.offered, ready: !!wind.shown })
+  // The sea's picture is always fetched: only it says whether there is sea.
+  const swell = useSiteSwell(site, askWeather)
   // A feed that goes away takes the page back to the radar.
   const windy = mode === 'wind' && wind.offered
+  const sea = mode === 'swell' && swell.offered
+  // A model's view, not the radar's.
+  const modelled = windy || sea
   const home = () => {
     const { bounds, padding } = opening(site, box.current)
     map.current?.fitBounds(bounds, { padding })
@@ -360,7 +372,7 @@ export default function RadarMap({
 
   useEffect(() => {
     // Scrolled out of sight, it stands still, and goes on when it is back.
-    if (!running || stale || !onScreen || windy) return
+    if (!running || stale || !onScreen || modelled) return
     const urls = readyKey.split(',')
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     let began: number | null = null
@@ -374,7 +386,7 @@ export default function RadarMap({
       frame = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(frame)
-  }, [running, readyKey, stale, onScreen, windy])
+  }, [running, readyKey, stale, onScreen, modelled])
 
   // What the map shows when no loop runs. A frame on its way leaves the last
   // one up and says so: an empty map would read as "no rain".
@@ -384,9 +396,9 @@ export default function RadarMap({
     shown.current = null
   const drawn = shown.current
   useEffect(() => {
-    if (stale || windy) layer.current?.show(null)
+    if (stale || modelled) layer.current?.show(null)
     else if (!running) layer.current?.show(drawn)
-  }, [running, drawn, stale, store, windy])
+  }, [running, drawn, stale, store, modelled])
 
   // The wind's two layers are on the map only while it is looked at.
   useEffect(() => {
@@ -433,6 +445,47 @@ export default function RadarMap({
     }
   }, [windy, store, wind.shown])
 
+  // The same for the sea's two layers.
+  useEffect(() => {
+    const m = map.current
+    if (!sea || !store || !m) return
+    const layers: [SeaColorLayer, CrestLayer] = [
+      new SeaColorLayer(grid.bounds),
+      new CrestLayer(),
+    ]
+    for (const l of layers) m.addLayer(l, overlayBefore(style))
+    seaLayers.current = layers
+    const names = style.layers.filter((l) => l.type === 'symbol')
+    for (const l of names) m.setPaintProperty(l.id, 'text-color', '#dfe4ea')
+    return () => {
+      seaLayers.current = null
+      if (map.current !== m) return
+      for (const l of layers) m.removeLayer(l.id)
+      for (const l of names)
+        m.setPaintProperty(l.id, 'text-color', l.paint?.['text-color'])
+    }
+  }, [sea, store])
+  useEffect(() => {
+    const layers = seaLayers.current
+    if (!layers) return
+    if (!swell.shown) {
+      for (const l of layers) l.setSea(null)
+      return
+    }
+    const { picture, swell: of } = swell.shown
+    let over = false
+    Promise.all(layers.map(() => createImageBitmap(picture, AS_NUMBERS))).then(
+      (made) =>
+        made.forEach((p, i) =>
+          over ? p.close() : layers[i].setSea({ grid: of.grid, picture: p }),
+        ),
+      () => !over && setMode('radar'),
+    )
+    return () => {
+      over = true
+    }
+  }, [sea, store, swell.shown])
+
   const passingFrame = running && list.find((f) => f.url === passing)
   const current = passingFrame || chosen
   const time = formatAt(current.time, zone)
@@ -458,12 +511,20 @@ export default function RadarMap({
     () =>
       windy ? (
         <WindLegend />
+      ) : sea ? (
+        <SwellLegend />
       ) : (
         <RadarMapLegend scale={scale} gradient={legendGradient(scale)} />
       ),
-    [windy, scale],
+    [windy, sea, scale],
   )
-  const model = wind.shown?.wind
+  const model = sea ? swell.shown?.swell : wind.shown?.wind
+  const views: Array<MapView> = [
+    'radar',
+    ...(wind.offered ? (['wind'] as const) : []),
+    ...(swell.offered ? (['swell'] as const) : []),
+  ]
+  const near = sea ? swell.shown?.near : undefined
 
   return (
     <figure className="m-0">
@@ -472,13 +533,13 @@ export default function RadarMap({
 
         <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col items-start gap-2">
-            {wind.offered && (
+            {views.length > 1 && (
               <div
                 role="group"
                 aria-label="Weather on the map"
                 className={`${chip} pointer-events-auto flex overflow-hidden`}
               >
-                {(['radar', 'wind'] as const).map((which) => (
+                {views.map((which) => (
                   <button
                     key={which}
                     type="button"
@@ -490,15 +551,19 @@ export default function RadarMap({
                         : 'hover:bg-white/10'
                     }`}
                   >
-                    {which === 'radar' ? 'Radar' : 'Wind'}
+                    {which === 'radar'
+                      ? 'Radar'
+                      : which === 'wind'
+                        ? 'Wind'
+                        : 'Swell'}
                   </button>
                 ))}
               </div>
             )}
-            {windy ? (
+            {modelled ? (
               <p
                 className={`${chip} mb-0 px-3 py-2 text-sm font-semibold tabular-nums`}
-                data-testid="wind-map-time"
+                data-testid={sea ? 'swell-map-time' : 'wind-map-time'}
                 role="status"
               >
                 {model ? (
@@ -584,7 +649,7 @@ export default function RadarMap({
         </div>
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
-          {!windy && (
+          {!modelled && (
             <div
               className={`${chip} pointer-events-auto flex w-full items-center gap-3 py-0.5 pr-4 pl-0.5 lg:w-[420px] lg:py-1.5 lg:pl-1.5`}
             >
@@ -637,12 +702,30 @@ export default function RadarMap({
       <div className="mt-2 rounded-lg bg-[#191d24] px-3 py-2 lg:hidden">
         {legend}
       </div>
+      {near && model && (
+        <p
+          className="mt-2 mb-0 text-sm text-text"
+          data-testid="swell-near-site"
+        >
+          <span className="font-semibold">Waves near the site:</span>{' '}
+          {seaWords(near)}.{' '}
+          <span className="text-label">
+            Model forecast for {formatAt(model.valid, zone)}
+            {near.miles >= 1
+              ? `, ${Math.round(near.miles)} mi from the site`
+              : ''}
+            , not a measurement.
+          </span>
+        </p>
+      )}
       <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-label">
         <span>
           Rings are 10 and 30 miles from the site.{' '}
           {windy
             ? 'The wind is a forecast by a weather model for 33 ft above the ground, not a measurement at the site. No color means the model has no value there.'
-            : 'No color means the radars saw no precipitation; they can miss it behind mountains or far from a radar.'}
+            : sea
+              ? 'Wave height is a forecast by a weather model, not a measurement. Crests move the way the main waves travel, farther apart and faster for a longer period. No color means the model has no waves there, as on land, bays and the Great Lakes.'
+              : 'No color means the radars saw no precipitation; they can miss it behind mountains or far from a radar.'}
         </span>
         <span data-testid="radar-map-credits">
           Map{' '}
@@ -655,7 +738,7 @@ export default function RadarMap({
             {MAP_CREDIT.label}
           </a>{' '}
           ·{' '}
-          {windy
+          {modelled
             ? `Based on NOAA ${model?.source ?? 'forecast'} data`
             : radar.source}
         </span>
@@ -701,6 +784,37 @@ function RadarMapLegend({
           </span>
         ))}
         <span className="absolute right-0">dBZ</span>
+      </div>
+    </div>
+  )
+}
+
+/** Wave height's colours, the same way. */
+function SwellLegend() {
+  const most = SWELL_SCALE[SWELL_SCALE.length - 1].ft
+  return (
+    <div
+      role="img"
+      aria-label={`Wave height colors, from calm to ${most} feet and more.`}
+    >
+      <div className="mb-1 text-[11px] text-[#c9cfd6]">Wave height</div>
+      <div className="h-2 rounded-full bg-[#191d24]">
+        <div
+          className="h-full rounded-full"
+          style={{ background: swellGradient() }}
+        />
+      </div>
+      <div className="relative mt-1 h-3.5 text-[11px] text-[#a1a8b5] tabular-nums">
+        {SWELL_SCALE.slice(0, -1).map(({ ft }) => (
+          <span
+            key={ft}
+            className={`absolute ${ft ? '-translate-x-1/2' : ''}`}
+            style={{ left: `${(ft / most) * 100}%` }}
+          >
+            {ft}
+          </span>
+        ))}
+        <span className="absolute right-0">{most}+ ft</span>
       </div>
     </div>
   )
