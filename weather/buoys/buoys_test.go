@@ -284,3 +284,14 @@ func TestFeed(t *testing.T) {
 		t.Errorf("too large: %v", err)
 	}
 }
+
+// What one fetch of the file costs to read (DAN-661 asks for the job's memory).
+func BenchmarkParseLatest(b *testing.B) {
+	file, _ := os.ReadFile("testdata/latest_obs.txt")
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := ParseLatest(strings.NewReader(string(file))); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

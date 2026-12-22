@@ -45,6 +45,19 @@ until curl -fsS "$at/swell/now" 2>/dev/null | grep -q '"GFS-Wave"'; do
   fi
   sleep 2
 done
+# And NOAA's buoys (DAN-661): NDBC's real latest observations and station table.
+tries=0
+until curl -fsS "$at/buoys/now" 2>/dev/null | grep -q '"NOAA National Data Buoy Center".*"wave_height_ft"'; do
+  tries=$((tries + 1))
+  if [ $tries -gt 45 ] || docker logs "$name" 2>&1 | grep -q 'buoys: .* not fetched'; then
+    docker logs "$name"
+    echo "no buoys" >&2
+    exit 1
+  fi
+  sleep 2
+done
+curl -fsS "$at/buoys/now" -o /dev/null -w 'buoys/now: %{size_download} bytes\n'
+curl -fsS "$at/health" | grep '"buoys":"ready"'
 docker logs "$name"
 for feed in wind swell; do
   curl -fsS "$at/$feed/now"

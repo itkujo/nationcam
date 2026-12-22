@@ -207,7 +207,12 @@ export function fillShore(
 }
 
 /** Miles between two places, on a sphere (as `lightning.DistanceMi`). */
-function distanceMi(lat1: number, lng1: number, lat2: number, lng2: number) {
+export function distanceMi(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+) {
   const rad = Math.PI / 180
   const a =
     Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +

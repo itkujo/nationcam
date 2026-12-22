@@ -1586,3 +1586,34 @@ a:focus-visible .rn-nc-mob-cta {
     font-size: 17px !important;
   }
 }
+
+/* A NOAA buoy on the site's weather map (DAN-661): a dark dot in a light
+   ring, readable over any colour of the wind or the sea. The ring turns blue
+   while its card is open (orange is the site). The invisible ::before makes
+   it easier to tap. */
+.nc-buoy {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 9999px;
+  background: #0c0e12;
+  border: 3px solid #f3f2ec;
+  box-shadow: 0 0 0 1.5px rgba(5, 7, 10, 0.75);
+  cursor: pointer;
+}
+.nc-buoy::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 9999px;
+}
+.nc-buoy:hover {
+  background: #3b4250;
+}
+.nc-buoy[aria-pressed='true'] {
+  border-color: #38bdf8;
+}
+.nc-buoy:focus-visible {
+  outline: 2px solid #ff5a00;
+  outline-offset: 2px;
+}
