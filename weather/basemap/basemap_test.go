@@ -157,9 +157,10 @@ func TestStyleAsksNobodyElse(t *testing.T) {
 			MaxZoom     int
 			Attribution string
 		}
-		Metadata map[string]string
+		Metadata map[string]json.RawMessage
 		Layers   []struct {
 			ID     string
+			Type   string
 			Source string
 			Layout map[string]json.RawMessage
 			Paint  map[string]json.RawMessage
@@ -181,9 +182,13 @@ func TestStyleAsksNobodyElse(t *testing.T) {
 	if !strings.Contains(base.Attribution, "OpenStreetMap") {
 		t.Errorf("credit = %q", base.Attribution)
 	}
+	var overlayBefore string
+	_ = json.Unmarshal(style.Metadata["nationcam:overlay-before"], &overlayBefore)
 	overlay := false
+	ids := map[string]string{}
 	for _, l := range style.Layers {
-		overlay = overlay || l.ID == style.Metadata["nationcam:overlay-before"]
+		ids[l.ID] = l.Type
+		overlay = overlay || l.ID == overlayBefore
 		if l.Source != "" && l.Source != "base" {
 			t.Errorf("%s reads %s", l.ID, l.Source)
 		}
@@ -199,6 +204,47 @@ func TestStyleAsksNobodyElse(t *testing.T) {
 	}
 	if !overlay {
 		t.Error("the layer to put weather under is not in the style")
+	}
+
+	// The look of the map under a model's colour (DAN-660) names only layers
+	// the style has, and the colour goes under the lines it brightens.
+	var model struct {
+		Before      map[string]string
+		Labels      map[string]any
+		Lines       map[string]map[string]any
+		SwellGround map[string]map[string]any `json:"swell-ground"`
+	}
+	if err := json.Unmarshal(style.Metadata["nationcam:model"], &model); err != nil {
+		t.Fatal(err)
+	}
+	if len(model.Before) != 2 || len(model.Labels) == 0 || len(model.Lines) == 0 {
+		t.Errorf("model look = %+v", model)
+	}
+	for view, id := range model.Before {
+		if _, ok := ids[id]; !ok {
+			t.Errorf("%s goes before %q, which is not in the style", view, id)
+		}
+	}
+	for _, set := range []map[string]map[string]any{model.Lines, model.SwellGround} {
+		for id := range set {
+			if _, ok := ids[id]; !ok {
+				t.Errorf("the model look changes %q, which is not in the style", id)
+			}
+		}
+	}
+	order := map[string]int{}
+	for i, l := range style.Layers {
+		order[l.ID] = i
+	}
+	for id := range model.Lines {
+		for view, before := range model.Before {
+			if order[id] < order[before] {
+				t.Errorf("%s is drawn under the %s colour", id, view)
+			}
+		}
+	}
+	if ids["coast"] != "line" {
+		t.Error("no coast line")
 	}
 }
 

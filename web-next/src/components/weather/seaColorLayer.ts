@@ -92,7 +92,8 @@ void main() {
   vec4 height = texture(u_height, v_at);
   // The palette's first colour is nothing: calm water is drawn with its second.
   float at = max(height.r * 255.0, 1.0);
-  color = texture(u_palette, vec2((at + 0.5) / 256.0, 0.5)) * smoothstep(0.27, 0.4, height.g);
+  // A little see-through, so the land and water under it show (DAN-660).
+  color = texture(u_palette, vec2((at + 0.5) / 256.0, 0.5)) * smoothstep(0.27, 0.4, height.g) * 0.82;
 }`
 
 /** How far smoothing may move a height, in feet. */

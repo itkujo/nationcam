@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { SeaGrid, SwellNow } from '@/lib/swellFeed'
 import {
+  FILL_CELLS,
   NEAR_MILES,
   compass,
   fetchSwell,
+  fillShore,
   seaNear,
   seaWords,
   swellFor,
@@ -175,5 +177,75 @@ describe('crests', () => {
     )
     expect(crestMotion(0)).toEqual(crestMotion(CREST.shortest))
     expect(crestMotion(40)).toEqual(crestMotion(CREST.longest))
+  })
+})
+
+describe('filling to the shore', () => {
+  // A hand-made 9 by 5 picture: the model has sea in its first two columns,
+  // land everywhere else. Each plane of a sea point holds its own number.
+  const w = 9
+  const h = 5
+  const small = { width_px: w, height_px: h }
+  const sea = (x: number) => x < 2
+  const made = () => {
+    const bytes = new Uint8Array(4 * w * h)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (sea(x))
+          for (let p = 0; p < 4; p++)
+            bytes[(p * h + y) * w + x] =
+              10 * (y + 1) + x + (100 * (p > 0 ? p : 0)) / 2
+    return bytes
+  }
+  const at = (b: Uint8Array, x: number, y: number, p = 0) =>
+    b[(p * h + y) * w + x]
+
+  it('carries the nearest modelled sea two points inland, and no further', () => {
+    const bytes = made()
+    const filled = fillShore(bytes, small)
+    expect(FILL_CELLS).toBe(2)
+    for (let y = 0; y < h; y++) {
+      // The model's own points are left as they are.
+      for (const x of [0, 1]) expect(at(filled, x, y)).toBe(at(bytes, x, y))
+      // One and two points in: the nearest sea point straight across.
+      for (const x of [2, 3])
+        for (let p = 0; p < 4; p++)
+          expect(at(filled, x, y, p)).toBe(at(bytes, 1, y, p))
+      // Three and more: clear.
+      for (let x = 4; x < w; x++)
+        for (let p = 0; p < 4; p++) expect(at(filled, x, y, p)).toBe(0)
+    }
+    // The picture as it came is not touched: the reading comes from it.
+    expect(bytes).toEqual(made())
+  })
+
+  it('carries only what the model gave, never a filled point', () => {
+    const bytes = new Uint8Array(4 * w * h)
+    bytes[2 * w + 0] = 50 // one sea point, at the left edge, row 2
+    const filled = fillShore(bytes, small)
+    const reached: Array<string> = []
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (at(filled, x, y)) reached.push(`${x},${y}`)
+    // Within two points of it, by distance: a round patch, not a square.
+    expect(reached.sort()).toEqual(
+      ['0,0', '0,1', '0,2', '0,3', '0,4', '1,1', '1,2', '1,3', '2,2'].sort(),
+    )
+  })
+
+  it('leaves water the model does not cover clear', () => {
+    // No sea anywhere (a lake, a bay the model lacks): nothing is drawn.
+    const none = new Uint8Array(4 * w * h)
+    expect(fillShore(none, small)).toEqual(none)
+  })
+
+  it('leaves the picture the reading comes from as it was', () => {
+    // Galveston's sea one point offshore; a site 3 points inland still sees
+    // the model's own point, at the same distance, through the picture as it came.
+    const bytes = picture([{ lat: 29.1, lng: -94.6, bytes: fromEast }])
+    const inland = { lat: 29.1, lng: -94.6 + 0.25 * 3 }
+    const before = seaNear(bytes, grid, inland)
+    fillShore(bytes, grid)
+    expect(seaNear(bytes, grid, inland)).toEqual(before)
   })
 })
