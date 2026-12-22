@@ -156,6 +156,7 @@ services:
   # data, about 4.1 GB, onto the `basemap` volume by itself; until then the
   # site page shows its plain radar picture (AGENTS.md, "Base map"). It also
   # fetches NOAA's wind every hour, decoded in memory ("Wind"): allow 512 MB.
+  # And NOAA's buoys' latest readings every 10 minutes ("Buoys"); no setting.
   weather:
     build:
       context: ./weather

@@ -476,7 +476,7 @@ new-nationcam/                        # Repo root
         lightning.go                  # GET /sublocations/{slug}/lightning
         alerts.go                     # GET /sublocations/{slug}/alerts
         sitefeed.go                   # sitePoint, strikes, and the by-id feed behind /v1 site conditions — DAN-588
-  weather/                            # The weather service (DAN-646): own module, serves the base map and the wind; see "Base map" and "Wind"
+  weather/                            # The weather service (DAN-646): own module, serves the base map, wind, swell and buoys; see "Base map", "Wind", "Swell", "Buoys"
   web/                                # React SPA
     package.json
     Dockerfile                        # Multi-stage: npm build → nginx serve
@@ -2906,6 +2906,91 @@ steps, fetching, backoff, the last good picture and wgrib2 holds for it too.
   `server_test.go`, `pass_test.go`); the CI job `weather` waits for real swell in
   the image (`check_container.sh`); `swellFeed.test.ts` (the fill on hand-made
   grids), `mapView.test.ts`, `mapLook.test.ts` (the look per view).
+
+### Buoys
+
+DAN-661. On the Wind and Swell views (never Radar) the site map shows NOAA's
+buoys within 100 miles of the site as small markers (a dark dot in a light
+ring; blue ring while open). A click, a tap or keyboard focus opens a card with
+what that buoy measured last: wave height, period and direction, wind and
+gust, water temperature, all with the one time the buoy took them, its
+distance from the site and "Measured". Under the map, one line for the nearest
+buoy that measured what the view shows: "Measured at buoy 46236, 14 mi from
+the site, Dec 21, 10:30 PM PST: 11.5 ft every 13 s from the WNW", after the
+model's line. **A measurement and a model value are never put in one sentence
+or one colour**: every buoy word says measured, which buoy, how far and when.
+
+**The source**: NOAA's National Data Buoy Center. Read 2026-12-22:
+
+- NDBC's Web Data Guide (`docs/ndbc_web_data_guide.pdf`, v2.0) names
+  `data/latest_obs/latest_obs.txt` as the file for "observations from multiple
+  stations": every station's newest observation if under two hours old, with
+  its position, under 100 KB, "updated approximately every 5 minutes". It asks
+  automated clients to use HTTPS, to "consider the frequency of the data
+  updates and limit your data request", not to screen-scrape pages, and gives
+  `webmaster.ndbc@noaa.gov` for questions. The realtime FAQ adds: most stations
+  report hourly, by 25 minutes past the hour. The file is served with
+  `Cache-Control: max-age=600`.
+- Terms: NDBC's disclaimer link leads to the NWS disclaimer (read for "The radar
+  map", 2026-12-20): NOAA/NWS information is public domain, free for any
+  lawful use, commercial included, if it is not claimed as our own, implies no
+  endorsement and is not altered and presented as official. The card and the
+  credits say "NOAA National Data Buoy Center".
+- Names and kinds come from `data/stations/station_table.txt` (about 370 KB,
+  pipe-separated), read once a day. Only stations whose kind says "buoy" are
+  served (about 230 of some 770): tide gauges, C-MAN and shore stations are in
+  the latest file too, and are left out. Without the table nobody knows which
+  are buoys, so none are served.
+
+**The feed** (`weather/buoys`, started by `weather/main.go`):
+
+- Every 10 minutes (the file's own cache time), with `If-Modified-Since`, so an
+  unchanged file costs a 304. 30 s a request, 1 MB cap (4 MB for the table),
+  no redirects, User-Agent `NationCam weather service (https://nationcam.com)`.
+  After a failure 10 minutes, doubling to an hour; the last good set stays.
+  Nothing is stored.
+- `ParseLatest` reads the columns by the header's names; a file without the
+  header is refused whole, a line that cannot be read is skipped and counted
+  (one WARN). `MM` is missing. Values outside what the sea can do (a wave of 25
+  m, wind of 90 m/s, a period of 0, a direction past 360) are absent too.
+- Units once, in the service: feet, seconds, mph, °F, to a tenth; directions
+  in degrees and a 16-point word. **Directions are where the wind and the waves
+  come FROM**, as NDBC writes them (`WDIR`, `MWD`): nothing turns them round
+  (the swell model's arrow does travel; `TestDirectionsAreComingFrom` holds the
+  buoys to "from" on the recorded file). A value not reported is absent, never
+  0; a reported wave height of 0 is kept.
+- A reading older than 2 hours (or more than 15 minutes ahead) is dropped when
+  the list is asked for, so a stalled feed empties rather than shows old
+  readings as current. The page drops them by the same rule.
+- **Address**, behind the pass like the rest: `GET /buoys/now`, `{source,
+  data: [{id, name?, lat, lon, time, wave_height_ft?, wave_period_s?,
+  wave_from_deg?, wave_from?, wind_mph?, gust_mph?, wind_from_deg?, wind_from?,
+  water_temp_f?}]}`, `private, max-age=60`; 503 when there are none. One list
+  for everyone: no request carries a site or coordinates. `/health` has
+  `"buoys": "ready"` or `"none"`. No settings.
+- **Measured 2026-12-22**: `latest_obs.txt` 92 KB; `/buoys/now` 229 buoys, 45 KB,
+  9.6 KB gzipped; one parse allocates about 1 MB; the service with map, wind,
+  swell and buoys 272 MB at most (`/usr/bin/time`, was 266 MB).
+
+**The web side:**
+
+| File | What it does |
+| --- | --- |
+| `lib/buoys.ts` | reads the list; `buoysNear` (100 mi, nearest first, 2 h); `nearestWith`; the words |
+| `hooks/useSiteBuoys.ts` | asks every 5 minutes, only while Wind or Swell is shown |
+| `components/weather/BuoyCard.tsx` | the card |
+| `components/site/RadarMap.tsx` | the markers (MapLibre `Marker`s holding a `<button class="nc-buoy">`, styled in `styles.css`), the card and the line |
+
+- Markers are HTML over the map, so above every colour and name; a drag that
+  starts on one still pans. Escape or the close button shuts the card.
+- No buoy in range, feed unavailable, an older weather service (404): no
+  markers, no card, no line, no credit; the rest as before. An inland site shows
+  none; a site not offered Swell still shows buoys on Wind.
+- Tests: `go test ./...` in `weather/` (`buoys_test.go`: the recorded files of
+  2026-12-22 in `buoys/testdata/`, bad lines, staleness, units, directions,
+  the feed's 304 and back-off, the size cap; `server_test.go`, `pass_test.go`);
+  the CI job `weather` waits for real buoys in the image; `lib/buoys.test.ts`
+  (the nearest-buoy rule, staleness, words, the fetch).
 
 ### Conditions on frames
 

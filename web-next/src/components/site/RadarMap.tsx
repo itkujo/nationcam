@@ -11,6 +11,7 @@ import {
 import {
   AJAXError,
   Map as MapLibre,
+  Marker,
   addProtocol,
   removeProtocol,
   setWorkerUrl,
@@ -26,6 +27,9 @@ import { CrestLayer } from '@/components/weather/crestLayer'
 import { SeaColorLayer } from '@/components/weather/seaColorLayer'
 import { WindColorLayer } from '@/components/weather/windColorLayer'
 import { WindLayer } from '@/components/weather/windLayer'
+import BuoyCard from '@/components/weather/BuoyCard'
+import { useSiteBuoys } from '@/hooks/useSiteBuoys'
+import { measuredLine, nearestWith } from '@/lib/buoys'
 import { useSiteSwell } from '@/hooks/useSiteSwell'
 import { useSiteWind } from '@/hooks/useSiteWind'
 import { mapView } from '@/lib/mapView'
@@ -216,6 +220,11 @@ export default function RadarMap({
   const sea = mode === 'swell' && swell.offered
   // A model's view, not the radar's.
   const modelled = windy || sea
+  // What NOAA's buoys near the site measured (DAN-661), beside the model.
+  const buoys = useSiteBuoys(site, askWeather, modelled)
+  const [opened, setOpened] = useState<string | null>(null)
+  const openBuoy = buoys.find((b) => b.id === opened) ?? null
+  const measured = nearestWith(buoys, sea ? 'waves' : 'wind')
   const home = () => {
     const { bounds, padding } = opening(site, box.current)
     map.current?.fitBounds(bounds, { padding })
@@ -471,6 +480,43 @@ export default function RadarMap({
       if (map.current === m) applyLook(m, changes, true)
     }
   }, [shownView, store])
+  // One small button per buoy, above everything drawn on the map. A press, a
+  // tap or keyboard focus opens its card; a drag that starts on one still
+  // moves the map.
+  const buoyKey = buoys.map((b) => `${b.id}@${b.lat},${b.lon}`).join()
+  useEffect(() => {
+    const m = map.current
+    if (!store || !m || !buoyKey) return
+    const markers = buoys.map((b) => {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.className = 'nc-buoy'
+      el.dataset.buoy = b.id
+      el.setAttribute(
+        'aria-label',
+        `Buoy ${b.id}${b.name ? `, ${b.name}` : ''}: what it measured`,
+      )
+      el.title = `Buoy ${b.id}`
+      el.addEventListener('click', () => setOpened(b.id))
+      el.addEventListener('focus', () => setOpened(b.id))
+      return new Marker({ element: el }).setLngLat([b.lon, b.lat]).addTo(m)
+    })
+    return () => {
+      for (const mk of markers) mk.remove()
+    }
+  }, [store, buoyKey])
+  useEffect(() => {
+    for (const el of box.current?.querySelectorAll<HTMLElement>('.nc-buoy') ??
+      [])
+      el.setAttribute('aria-pressed', String(el.dataset.buoy === opened))
+  }, [opened, buoyKey])
+  useEffect(() => {
+    if (!opened) return
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setOpened(null)
+    addEventListener('keydown', close)
+    return () => removeEventListener('keydown', close)
+  }, [opened])
+
   useEffect(() => {
     const layers = seaLayers.current
     if (!layers) return
@@ -589,7 +635,15 @@ export default function RadarMap({
                   'Loading the wind'
                 )}
               </p>
-            ) : stale ? (
+            ) : null}
+            {modelled && openBuoy ? (
+              <BuoyCard
+                buoy={openBuoy}
+                zone={zone}
+                onClose={() => setOpened(null)}
+              />
+            ) : null}
+            {modelled ? null : stale ? (
               <p
                 role="status"
                 className={`${chip} mb-0 flex items-start gap-2 px-3 py-2 text-sm`}
@@ -724,6 +778,11 @@ export default function RadarMap({
           </span>
         </p>
       )}
+      {modelled && measured && (
+        <p className="mt-2 mb-0 text-sm text-text" data-testid="buoy-measured">
+          {measuredLine(measured, sea ? 'waves' : 'wind', zone)}.
+        </p>
+      )}
       <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-label">
         <span>
           Rings are 10 and 30 miles from the site.{' '}
@@ -747,6 +806,9 @@ export default function RadarMap({
           {modelled
             ? `Based on NOAA ${model?.source ?? 'forecast'} data`
             : radar.source}
+          {modelled && buoys.length > 0
+            ? ' · Buoys: NOAA National Data Buoy Center'
+            : ''}
         </span>
       </figcaption>
     </figure>

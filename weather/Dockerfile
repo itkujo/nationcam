@@ -34,6 +34,7 @@ WORKDIR /src
 COPY go.mod *.go ./
 COPY basemap ./basemap
 COPY wind ./wind
+COPY buoys ./buoys
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /weather .
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979

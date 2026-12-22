@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/brandon-relentnet/nationcam/weather/basemap"
+	"github.com/brandon-relentnet/nationcam/weather/buoys"
 	"github.com/brandon-relentnet/nationcam/weather/wind"
 )
 
@@ -93,7 +94,7 @@ func TestBeforeTheMapIsThere(t *testing.T) {
 	if w := get(h, "/health"); w.Code != 200 || !strings.Contains(w.Body.String(), `"map":"fetching"`) {
 		t.Errorf("health: %d %s", w.Code, w.Body)
 	}
-	for _, path := range []string{"/map/style", "/map/tiles/00000000/0/0/0", "/wind/now", "/swell/now"} {
+	for _, path := range []string{"/map/style", "/map/tiles/00000000/0/0/0", "/wind/now", "/swell/now", "/buoys/now"} {
 		w := get(h, path, "Origin", "https://nationcam.com")
 		if w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Access-Control-Allow-Origin") == "" {
 			t.Errorf("%s: %d %v", path, w.Code, w.Header())
@@ -179,6 +180,36 @@ func TestSwell(t *testing.T) {
 	now = now.Add(9 * time.Hour)
 	if w := get(h, "/swell/now"); w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("past its time: %d %v", w.Code, w.Header())
+	}
+}
+
+// someBuoys is one buoy that read 20 minutes ago.
+func someBuoys(now func() time.Time) *buoys.Feed {
+	ft, s := 9.2, 14.0
+	return buoys.NewFake(now, []buoys.Buoy{{ID: "46042", Lat: 36.787, Lon: -122.408, Time: now().UTC().Add(-20 * time.Minute).Truncate(time.Minute), WaveHeightFt: &ft, WavePeriodS: &s}},
+		map[string]buoys.Station{"46042": {Name: "MONTEREY", Kind: "3-meter foam buoy"}})
+}
+
+func TestBuoys(t *testing.T) {
+	now := time.Unix(1797865200, 0) // 2026-12-21 15:00 UTC
+	s := newServer("", 1, func() time.Time { return now })
+	h := s.routes()
+	if w := get(h, "/health"); !strings.Contains(w.Body.String(), `"buoys":"none"`) {
+		t.Errorf("health without: %s", w.Body)
+	}
+	s.buoys = someBuoys(s.now)
+	w := get(h, "/buoys/now", "Accept-Encoding", "gzip")
+	if said := body(t, w); w.Code != 200 || w.Header().Get("Cache-Control") != windCache || w.Header().Get("Content-Type") != "application/json" ||
+		said != `{"source":"NOAA National Data Buoy Center","data":[{"id":"46042","name":"MONTEREY","lat":36.787,"lon":-122.408,"time":"2026-12-21T14:40:00Z","wave_height_ft":9.2,"wave_period_s":14}]}` {
+		t.Errorf("%d %v %s", w.Code, w.Header(), said)
+	}
+	if w := get(h, "/health"); !strings.Contains(w.Body.String(), `"buoys":"ready"`) {
+		t.Errorf("health: %s", w.Body)
+	}
+	// Two hours on, that reading is not the latest any more.
+	now = now.Add(2 * time.Hour)
+	if w := get(h, "/buoys/now"); w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("two hours on: %d %v", w.Code, w.Header())
 	}
 }
 

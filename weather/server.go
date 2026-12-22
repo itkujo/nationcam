@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/brandon-relentnet/nationcam/weather/basemap"
+	"github.com/brandon-relentnet/nationcam/weather/buoys"
 	"github.com/brandon-relentnet/nationcam/weather/wind"
 )
 
@@ -31,6 +32,8 @@ const (
 	glyphCache   = "private, max-age=2592000"
 	styleCache   = "private, max-age=3600"
 	// What wind or sea there is changes about once an hour; a picture never does.
+	// A buoy's reading comes about once an hour too, and is fetched every 10
+	// minutes.
 	windCache    = "private, max-age=60"
 	pictureCache = "private, max-age=86400, immutable"
 
@@ -51,6 +54,7 @@ type server struct {
 	ground atomic.Pointer[basemap.Map]
 	wind   *wind.Feed
 	swell  *wind.Feed
+	buoys  *buoys.Feed
 	// key checks passes (pass.go); empty, anyone may ask.
 	key  []byte
 	hops int
@@ -62,7 +66,7 @@ type server struct {
 }
 
 func newServer(key string, hops int, now func() time.Time) *server {
-	return &server{wind: wind.NewWind(now), swell: wind.NewSwell(now), key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
+	return &server{wind: wind.NewWind(now), swell: wind.NewSwell(now), buoys: buoys.New(now), key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
 }
 
 func (s *server) routes() http.Handler {
@@ -74,6 +78,7 @@ func (s *server) routes() http.Handler {
 	files.HandleFunc("GET /wind/pictures/{id}", s.windPicture)
 	files.HandleFunc("GET /swell/now", s.swellNow)
 	files.HandleFunc("GET /swell/pictures/{id}", s.swellPicture)
+	files.HandleFunc("GET /buoys/now", s.buoysNow)
 
 	guarded := s.locked(files)
 
@@ -81,7 +86,7 @@ func (s *server) routes() http.Handler {
 	// Alive, whether or not the map is there yet: a deploy must not be undone
 	// because the map takes its time.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		ground, air, sea := "ready", "ready", "ready"
+		ground, air, sea, floats := "ready", "ready", "ready", "ready"
 		if s.ground.Load() == nil {
 			ground = "fetching"
 		}
@@ -91,9 +96,12 @@ func (s *server) routes() http.Handler {
 		if len(s.swell.Now()) == 0 {
 			sea = "none"
 		}
+		if len(s.buoys.Now()) == 0 {
+			floats = "none"
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","map":"` + ground + `","wind":"` + air + `","swell":"` + sea + `"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","map":"` + ground + `","wind":"` + air + `","swell":"` + sea + `","buoys":"` + floats + `"}`))
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Vary", "Origin, Accept-Encoding")
@@ -192,6 +200,23 @@ func (s *server) swellNow(w http.ResponseWriter, r *http.Request) {
 		NoValue int          `json:"no_value"`
 		Planes  []wind.Plane `json:"planes"` // from top to bottom
 	}{0, wind.WavePlanes})
+}
+
+// buoysNow is every NOAA buoy with a reading of the last two hours (DAN-661):
+// measurements, the same list for everyone. A site's page picks the ones near
+// it; the request names no place.
+func (s *server) buoysNow(w http.ResponseWriter, r *http.Request) {
+	list := s.buoys.Now()
+	if len(list) == 0 {
+		w.Header().Set("Retry-After", "300")
+		refuse(w, http.StatusServiceUnavailable, "there are no buoy readings for now")
+		return
+	}
+	b, _ := json.Marshal(struct {
+		Source string       `json:"source"`
+		Data   []buoys.Buoy `json:"data"`
+	}{"NOAA National Data Buoy Center", list})
+	send(w, r, "application/json", windCache, b)
 }
 
 func (s *server) windPicture(w http.ResponseWriter, r *http.Request) {
