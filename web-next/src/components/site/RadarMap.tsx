@@ -29,6 +29,7 @@ import { WindLayer } from '@/components/weather/windLayer'
 import { useSiteSwell } from '@/hooks/useSiteSwell'
 import { useSiteWind } from '@/hooks/useSiteWind'
 import { mapView } from '@/lib/mapView'
+import { applyLook, mapLook } from '@/lib/mapLook'
 import { fetchPrivateImage } from '@/lib/api'
 import {
   MAP_CREDIT,
@@ -408,19 +409,13 @@ export default function RadarMap({
       new WindColorLayer(grid.bounds),
       new WindLayer(),
     ]
-    for (const l of layers) m.addLayer(l, overlayBefore(style))
+    for (const l of layers) m.addLayer(l, mapLook(style, 'wind').before)
     windLayers.current = layers
-    // The wind colors the whole map, and the quieter place names, made for the
-    // dark ground, are lost in it.
-    const names = style.layers.filter((l) => l.type === 'symbol')
-    for (const l of names) m.setPaintProperty(l.id, 'text-color', '#dfe4ea')
     return () => {
       windLayers.current = null
       // Not from a map that is gone already.
       if (map.current !== m) return
       for (const l of layers) m.removeLayer(l.id)
-      for (const l of names)
-        m.setPaintProperty(l.id, 'text-color', l.paint?.['text-color'])
     }
   }, [windy, store])
   useEffect(() => {
@@ -453,18 +448,29 @@ export default function RadarMap({
       new SeaColorLayer(grid.bounds),
       new CrestLayer(),
     ]
-    for (const l of layers) m.addLayer(l, overlayBefore(style))
+    // Under the land: the coast cuts the colour and the crests off.
+    for (const l of layers) m.addLayer(l, mapLook(style, 'swell').before)
     seaLayers.current = layers
-    const names = style.layers.filter((l) => l.type === 'symbol')
-    for (const l of names) m.setPaintProperty(l.id, 'text-color', '#dfe4ea')
     return () => {
       seaLayers.current = null
       if (map.current !== m) return
       for (const l of layers) m.removeLayer(l.id)
-      for (const l of names)
-        m.setPaintProperty(l.id, 'text-color', l.paint?.['text-color'])
     }
   }, [sea, store])
+
+  // A model's colour covers the whole map: the lines and names over it are
+  // made brighter for as long as it is shown (lib/mapLook.ts). The radar's
+  // look is the style as it is.
+  const shownView = windy ? 'wind' : sea ? 'swell' : 'radar'
+  useEffect(() => {
+    const m = map.current
+    if (!store || !m) return
+    const { changes } = mapLook(style, shownView)
+    applyLook(m, changes)
+    return () => {
+      if (map.current === m) applyLook(m, changes, true)
+    }
+  }, [shownView, store])
   useEffect(() => {
     const layers = seaLayers.current
     if (!layers) return
@@ -724,7 +730,7 @@ export default function RadarMap({
           {windy
             ? 'The wind is a forecast by a weather model for 33 ft above the ground, not a measurement at the site. No color means the model has no value there.'
             : sea
-              ? 'Wave height is a forecast by a weather model, not a measurement. Crests move the way the main waves travel, farther apart and faster for a longer period. No color means the model has no waves there, as on land, bays and the Great Lakes.'
+              ? 'Wave height is a forecast by a weather model, not a measurement. Crests move the way the main waves travel, farther apart and faster for a longer period. Color close to the shore is carried in from the nearest forecast point, at most about 30 miles. No color means the model has no waves there, as inland, in many bays and on the Great Lakes.'
               : 'No color means the radars saw no precipitation; they can miss it behind mountains or far from a radar.'}
         </span>
         <span data-testid="radar-map-credits">

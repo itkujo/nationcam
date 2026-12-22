@@ -2,7 +2,25 @@
  "version": 8,
  "name": "NationCam dark",
  "metadata": {
-  "nationcam:overlay-before": "road-highway"
+  "nationcam:overlay-before": "road-highway",
+  "nationcam:model": {
+   "before": { "wind": "coast", "swell": "earth" },
+   "labels": { "text-color": "#f4f6f9", "text-halo-color": "#05070a", "text-halo-width": 2 },
+   "lines": {
+    "coast": { "visibility": "visible" },
+    "road-mid": { "line-color": "#c9d0da", "line-opacity": 0.45 },
+    "road-major": { "line-color": "#dfe4ea", "line-opacity": 0.65 },
+    "road-highway": { "line-color": "#eef1f5", "line-opacity": 0.8 },
+    "boundary-county": { "line-color": "#b8c0cc", "line-opacity": 0.6 },
+    "boundary-region": { "line-color": "#eef1f5", "line-opacity": 0.9 },
+    "boundary-country": { "line-color": "#ffffff" }
+   },
+   "swell-ground": {
+    "landcover": { "fill-opacity": 0 },
+    "landuse": { "fill-opacity": 0 },
+    "water": { "fill-opacity": 0 }
+   }
+  }
  },
  "layers": [
   { "id": "background", "type": "background", "paint": { "background-color": "#191d24" }
@@ -26,6 +44,8 @@
   { "id": "road-minor", "type": "line", "source": "base", "source-layer": "roads", "minzoom": 11.5, "filter": [ "==", [ "get", "kind" ], "minor_road" ], "layout": { "line-cap": "round", "line-join": "round" }, "paint": { "line-color": "#2a313b", "line-width": [ "interpolate", [ "exponential", 1.4 ], [ "zoom" ], 11.5, 0.4, 13, 1, 16, 7 ] }
   },
   { "id": "rail", "type": "line", "source": "base", "source-layer": "roads", "minzoom": 10, "filter": [ "==", [ "get", "kind" ], "rail" ], "layout": { "line-cap": "round", "line-join": "round" }, "paint": { "line-color": "#2c333d", "line-width": [ "interpolate", [ "exponential", 1.4 ], [ "zoom" ], 10, 0.6, 16, 2 ] }
+  },
+  { "id": "coast", "type": "line", "source": "base", "source-layer": "water", "filter": [ "==", [ "geometry-type" ], "Polygon" ], "layout": { "visibility": "none", "line-join": "round" }, "paint": { "line-color": "#e6ebf1", "line-width": [ "interpolate", [ "exponential", 1.4 ], [ "zoom" ], 4, 0.5, 8, 0.8, 12, 1.4 ], "line-opacity": 0.6 }
   },
   { "id": "road-mid", "type": "line", "source": "base", "source-layer": "roads", "minzoom": 9, "filter": [ "all", [ "==", [ "get", "kind" ], "major_road" ], [ "match", [ "get", "kind_detail" ], [ "secondary", "tertiary", "secondary_link", "tertiary_link" ], true, false ] ], "layout": { "line-cap": "round", "line-join": "round" }, "paint": { "line-color": "#343c48", "line-width": [ "interpolate", [ "exponential", 1.4 ], [ "zoom" ], 9, 0.4, 12, 1.4, 16, 9 ] }
   },

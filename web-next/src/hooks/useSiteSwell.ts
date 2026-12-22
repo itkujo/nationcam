@@ -5,6 +5,7 @@ import { startPoll } from '@/lib/poll'
 import {
   fetchSwell,
   fetchSwellPicture,
+  fillShore,
   isCurrent,
   seaNear,
   swellFor,
@@ -16,8 +17,9 @@ const POLL_MS = 5 * 60_000
 export interface SiteSwell {
   /** The model has sea near this site; without it no swell is offered. */
   offered: boolean
-  /** The picture to show, what it is of, and the sea nearest the site. */
-  shown: { swell: SwellNow; picture: Blob; near: SeaReading } | null
+  /** The picture to draw, filled to the shore (`fillShore`), what it is of,
+   *  and the model's own sea nearest the site. */
+  shown: { swell: SwellNow; picture: ImageData; near: SeaReading } | null
 }
 
 /** The picture's grey values, all planes. Read with no colour conversion, so
@@ -39,6 +41,17 @@ async function greyBytes(picture: Blob): Promise<Uint8Array> {
   } finally {
     bitmap.close()
   }
+}
+
+/** What the map draws: the picture filled to the shore, as grey pixels. */
+function drawn(bytes: Uint8Array, swell: SwellNow): ImageData {
+  const filled = fillShore(bytes, swell.grid)
+  const rgba = new Uint8ClampedArray(filled.length * 4)
+  for (let i = 0; i < filled.length; i++) {
+    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = filled[i]
+    rgba[i * 4 + 3] = 255
+  }
+  return new ImageData(rgba, swell.grid.width_px)
 }
 
 /**
@@ -79,9 +92,11 @@ export function useSiteSwell(
     const stop = new AbortController()
     const load = async () => {
       const picture = await fetchSwellPicture(ask, swell, stop.signal)
-      const near = seaNear(await greyBytes(picture), swell.grid, site)
+      const bytes = await greyBytes(picture)
+      // Whether there is sea, and the reading, from the model's own points.
+      const near = seaNear(bytes, swell.grid, site)
       if (stop.signal.aborted) return
-      setShown(near ? { swell, picture, near } : null)
+      setShown(near ? { swell, picture: drawn(bytes, swell), near } : null)
     }
     // A failure is tried again at the next poll.
     load().catch(() => {})

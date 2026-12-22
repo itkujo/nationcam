@@ -159,6 +159,53 @@ export function seaNear(
   return best
 }
 
+/** How far, in the model's points, the sea is carried towards the shore for
+ *  the map: two, about 30 miles. */
+export const FILL_CELLS = 2
+
+/** The points around one, nearest first, out to `FILL_CELLS`. */
+const AROUND: Array<[number, number]> = (() => {
+  const out: Array<[number, number, number]> = []
+  for (let dy = -FILL_CELLS; dy <= FILL_CELLS; dy++)
+    for (let dx = -FILL_CELLS; dx <= FILL_CELLS; dx++) {
+      const d = dx * dx + dy * dy
+      if (d > 0 && d <= FILL_CELLS * FILL_CELLS) out.push([dx, dy, d])
+    }
+  return out.sort((a, b) => a[2] - b[2]).map(([dx, dy]) => [dx, dy])
+})()
+
+/**
+ * The picture for the map only (DAN-660): every point with no value takes all
+ * four values of the nearest modelled point within `FILL_CELLS`, so the colour
+ * and the crests reach a shore that falls between the model's points. Further
+ * out it stays empty: inland, and waters the model does not cover. Only what
+ * the model gave is carried, never a filled point; the map's land then cuts
+ * the colour off at the shore. The reading under the map (`seaNear`) is taken
+ * from the picture as it came, never from this.
+ */
+export function fillShore(
+  bytes: ArrayLike<number>,
+  grid: Pick<SeaGrid, 'width_px' | 'height_px'>,
+): Uint8Array {
+  const { width_px: w, height_px: h } = grid
+  const out = Uint8Array.from(bytes)
+  const planes = SEA_PLANES.length
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (bytes[y * w + x] !== NO_SEA) continue
+      for (const [dx, dy] of AROUND) {
+        const sx = x + dx
+        const sy = y + dy
+        if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue
+        if (bytes[sy * w + sx] === NO_SEA) continue
+        for (let p = 0; p < planes; p++)
+          out[(p * h + y) * w + x] = bytes[(p * h + sy) * w + sx]
+        break
+      }
+    }
+  return out
+}
+
 /** Miles between two places, on a sphere (as `lightning.DistanceMi`). */
 function distanceMi(lat1: number, lng1: number, lat2: number, lng2: number) {
   const rad = Math.PI / 180

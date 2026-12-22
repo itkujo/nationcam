@@ -2708,6 +2708,17 @@ refuse one.
   cut short), `basemap.go` the tiles, style and letters, `style.json` the drawing.
   The numbers of a tile are only compared with the archive's index and never
   become a path.
+- **Two looks, one style** (DAN-660). The radar is drawn under
+  `nationcam:overlay-before` (the highways) and sees the style exactly as written.
+  Wind and swell colour the whole map, so `nationcam:model` in the style's
+  metadata says where they go (`before`: wind under the `coast` line layer, swell
+  under `earth`, the land itself) and what changes while they show: `lines`
+  (the `coast` layer, hidden otherwise, and brighter main roads and borders),
+  `labels` (every name white with a dark edge) and `swell-ground` (water,
+  land use and land cover made clear, since marine sanctuaries are land use over
+  the sea). `mapLook` in `web-next/src/lib/mapLook.ts` reads it and `RadarMap`
+  puts it on and takes it off again. Change the look there, not in code;
+  `TestStyleAsksNobodyElse` holds every name in it to the style.
 - **Settings**, all with defaults but `WEATHER_SIGNING_KEY`: `PORT`, `HOST`, `PROXY_HOPS` (compose passes
   `SITE_PROXY_HOPS`; it decides whose address the limit counts), `MAP_FILE`,
   `MAP_REGION`, `MAP_MAX_ZOOM`.
@@ -2789,8 +2800,9 @@ click away. Not a measurement: the page must always say model or forecast.
   weather service, or no map (no WebGL 2, the picture card): no switch, and the
   radar as before. When the wind runs out while it is looked at, the map goes back
   to radar.
-- Both layers are on the map only while Wind is chosen, under the map's names, which
-  are made lighter for as long.
+- Both layers are on the map only while Wind is chosen, under the coast, main
+  roads, borders and names, which are made brighter for as long ("Two looks, one
+  style" under "Base map"). The colour is drawn at 82%, so land and water show.
 - `WindGrid.bounds` are the **outer edges of the pixels**, half a step beyond the
   outermost points, like the radar's. A grid over the date line has `east` past
   180.
@@ -2858,6 +2870,7 @@ steps, fetching, backoff, the last good picture and wgrib2 holds for it too.
 | `lib/swellScale.ts` | the colours in feet, the legend's marks, how fast crests move |
 | `components/weather/seaColorLayer.ts` | the height colour: smoothed first, coloured last; the coast is where the smoothing's own weight falls off, so it follows the shore and not the 0.25° steps |
 | `components/weather/crestLayer.ts` | the crests |
+| `lib/swellFeed.ts` `fillShore` | the picture for the map, filled to the shore |
 
 - **Offered** only when the picture has a sea cell within 30 miles of the site
   (`NEAR_MILES`). The model has no values for Chesapeake Bay, Puget Sound, the
@@ -2871,12 +2884,28 @@ steps, fetching, backoff, the last good picture and wgrib2 holds for it too.
   `CREST`), spaced by the period. A crest fades out over land. They move only
   while the map is on screen and the tab is visible; with reduced motion they
   stand still.
-- Both layers sit under the map's names, which are lightened as for the wind.
+- **Filled to the shore** (DAN-660). The model's 0.25° points leave the last
+  stretch before a coast empty. `fillShore` gives every empty point the values of
+  the nearest modelled point within two points (`FILL_CELLS`, about 30 miles), on
+  the browser, once a picture (about 7 ms); only what the model gave is carried,
+  never a filled point. The map draws the swell under the land (`earth`), which
+  cuts colour and crests off at the coastline. Waters further than that from
+  modelled sea stay clear (the Great Lakes, upper Chesapeake Bay, inner Puget
+  Sound); a bay within it is coloured from the open sea nearby, sometimes across
+  a narrow strip of land (lower Chesapeake, south San Francisco Bay, Pamlico
+  Sound near the inlets). The reading under the map and whether Swell is offered
+  still come from the picture as it came (`seaNear`), and the caption says that
+  colour near the shore is carried in from the nearest forecast point. Outside
+  our base map's area there is no land to cut with, so there the colour reaches
+  two points onto the land.
+- Both layers sit under the land and the brightened lines and names; the colour
+  is drawn at 82%, as for the wind.
 - **Measured 2026-12-21** on a desktop graphics card: 240 frames a second with
   Swell on; 224 KB for the picture and 0.6 KB for `/swell/now` per page.
 - **Tests**: `go test ./...` in `weather/` (`swell_test.go`, `TestSeaAgainstWind`,
   `server_test.go`, `pass_test.go`); the CI job `weather` waits for real swell in
-  the image (`check_container.sh`); `swellFeed.test.ts`, `mapView.test.ts`.
+  the image (`check_container.sh`); `swellFeed.test.ts` (the fill on hand-made
+  grids), `mapView.test.ts`, `mapLook.test.ts` (the look per view).
 
 ### Conditions on frames
 
