@@ -2624,7 +2624,8 @@ radar smoothed over it, pan and zoom, the rings, the last hour as a blended loop
   for someone who presses Play. The loop stops while the map is off screen.
 - NOAA is asked for `image/png`, not the smaller `image/png8`: that one merges
   neighbouring colours, and some strengths then read half a dBZ off.
-- The same map shows the wind instead when asked: "Wind" below.
+- The same map shows the wind or the swell instead when asked: "Wind" and
+  "Swell" below.
 - MapLibre's stylesheet sets `position: relative` on the element it is given:
   size that element with `h-full`, not `absolute inset-0`.
 
@@ -2634,7 +2635,7 @@ DAN-646. A dark, quiet map of the United States and its territories that we
 serve ourselves, for any page, from the **weather service** (`weather/`,
 https://weather.nationcam.com): a small Go program of its own, standard library
 only, no database, one secret (the key that checks passes, below). It also
-holds the wind (next section), behind the same lock, and is meant for other public
+holds the wind and the swell (the next two sections), behind the same lock, and is meant for other public
 weather data later. Nobody else is asked for anything, so nobody learns where a private site
 is. **Do not add a source, sprite, font or tile address of another host to the
 map.** `TestStyleAsksNobodyElse` and `resolveStyle` (`web-next/src/lib/baseMap.ts`)
@@ -2696,7 +2697,8 @@ refuse one.
     to get stays in another font). Still refused: the picture card.
 - **Addresses**, `GET` only: `/map/style`,
   `/map/tiles/{build}/{z}/{x}/{y}`, `/map/glyphs/{font}/{range}`, and `/health`
-  (200 while it runs; `"map"` is `ready` or `fetching`), and the wind's (next section). `{build}` is a hash of the
+  (200 while it runs; `"map"` is `ready` or `fetching`), and the wind's and the
+  swell's (next sections). `{build}` is a hash of the
   file's header, so a browser keeps a tile for 30 days and a new file has new
   addresses. They are `Cache-Control: private`: kept by the browser that asked,
   not by a cache that would hand them to someone without a pass. Browsers may
@@ -2807,6 +2809,74 @@ click away. Not a measurement: the page must always say model or forecast.
 - **Tests**: `go test ./...` in `weather/`; the CI job `weather` really fetches and
   decodes both models in the image, with 512 MB. `windFeed.test.ts`,
   `windScale.test.ts`, `wind.test.ts`.
+
+### Swell
+
+DAN-658. On a site near the sea the map's switch has a third choice, **Swell**:
+a weather model's wave height as a colour over the water, crest lines that move
+the way the waves travel, a legend in feet, and under the map "Waves near the
+site: 5.0 ft every 9 s from the E" with the time and distance of the sea cell it
+read, said to be a model forecast and not a measurement. The chip says "Model
+forecast for <time in the site's zone> · GFS-Wave". Swell is **only ever shown
+when clicked**: the starting view stays "Wind when available, else Radar"
+(`lib/mapView.ts`).
+
+**The feed** is the wind's code with another source (`wind.GFSWave` in
+`weather/wind/source.go`, `wind.NewSwell`), so everything under "Wind" about
+steps, fetching, backoff, the last good picture and wgrib2 holds for it too.
+
+- NOAA's GFS-Wave, `global.0p25`, from `noaa-gfs-bdp-pds` on AWS: a run every 6
+  hours, the hour nearest now, stale after 12 hours. Three fields by `.idx`
+  byte range, `HTSGW` (significant height), `PERPW` (peak period), `DIRPW` (peak
+  direction): about 1.9 MB. The grid is the GFS wind's (0.25°, the same box),
+  cut out, not regridded.
+- **One fetch at a time across all feeds** (`busy` in `feed.go`): wind and swell
+  never decode together, which is what keeps the service inside 512 MB.
+- **The picture**, 640 x 361, about 220 KB, has four planes (`WavePlanes`, served
+  in `/swell/now` as `{name, zero, step}`): height (0.1 m a step), period (0.1 s),
+  and the east and north parts of the direction the waves **travel** (1/127 a
+  step, zero 128). Byte 0 is no value, which is land and ice. GRIB's `DIRPW` is
+  where waves come **from**; `towards` adds 180° once, in the service, and the
+  page turns it back for the words ("from the E"). `TestSeaAgainstWind`
+  (`directions_test.go`, run in CI with wgrib2) holds the convention: where the
+  wind is strong and the sea high, the travel arrow points downwind.
+- A swell partition (swell apart from wind sea) was left out: the page fetches
+  the picture on every site page to learn whether to offer Swell, so each plane
+  costs every visitor.
+- **Addresses**, behind the pass like the rest: `/swell/now` (503 "there is no
+  swell for now" until there is) and `/swell/pictures/{id}`. `/health` has
+  `"swell": "ready"` or `"none"`.
+- **Measured 2026-12-21**: fetch 0.24 s, decode 1.5 s; the service with map,
+  wind and swell 266 MB at most (`/usr/bin/time`, wgrib2 included).
+
+**The web side:**
+
+| File | What it does |
+| --- | --- |
+| `lib/swellFeed.ts` | reads the feed; `seaNear` finds the nearest sea cell within 30 mi; the words |
+| `hooks/useSiteSwell.ts` | asks every 5 minutes, fetches the picture, decides whether Swell is offered |
+| `lib/swellScale.ts` | the colours in feet, the legend's marks, how fast crests move |
+| `components/weather/seaColorLayer.ts` | the height colour: smoothed first, coloured last; the coast is where the smoothing's own weight falls off, so it follows the shore and not the 0.25° steps |
+| `components/weather/crestLayer.ts` | the crests |
+
+- **Offered** only when the picture has a sea cell within 30 miles of the site
+  (`NEAR_MILES`). The model has no values for Chesapeake Bay, Puget Sound, the
+  Great Lakes or the frozen Arctic coast, so those sites get no Swell; nor does
+  an inland one. No feed, an older weather service, no WebGL 2 or no map: no
+  Swell, and everything else as before. A picture that will not draw sends the
+  map back to Radar.
+- **Crests** are short arcs drawn as instanced strips, each sampling the sea in
+  its vertex shader: across the direction of travel, bowed forward, moving at the
+  deep-water speed of the period (g T / 2π, drawn 3 px a second for each m/s,
+  `CREST`), spaced by the period. A crest fades out over land. They move only
+  while the map is on screen and the tab is visible; with reduced motion they
+  stand still.
+- Both layers sit under the map's names, which are lightened as for the wind.
+- **Measured 2026-12-21** on a desktop graphics card: 240 frames a second with
+  Swell on; 224 KB for the picture and 0.6 KB for `/swell/now` per page.
+- **Tests**: `go test ./...` in `weather/` (`swell_test.go`, `TestSeaAgainstWind`,
+  `server_test.go`, `pass_test.go`); the CI job `weather` waits for real swell in
+  the image (`check_container.sh`); `swellFeed.test.ts`, `mapView.test.ts`.
 
 ### Conditions on frames
 
