@@ -74,7 +74,7 @@ func TestMapFiles(t *testing.T) {
 	for _, path := range []string{
 		"/", "/map", "/map/tiles/x/1/0/0", "/map/tiles/x/9/0/0", "/map/tiles/x/0/5/5", "/map/tiles/x/0/-1/0", "/map/tiles/x/0/0/x",
 		"/map/tiles/x/99999999999999999999/0/0", "/map/glyphs/..%2Fstyle.json/0-255", "/map/glyphs/noto-sans-regular/1-256", "/map/glyphs/OFL.txt/0-255",
-		"/wind", "/wind/pictures/hrrr-2026122112-00000000",
+		"/wind", "/wind/pictures/hrrr-2026122112-00000000", "/swell", "/swell/pictures/hrrr-1",
 	} {
 		if w := get(h, path); w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "max-age") {
 			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Cache-Control"))
@@ -93,7 +93,7 @@ func TestBeforeTheMapIsThere(t *testing.T) {
 	if w := get(h, "/health"); w.Code != 200 || !strings.Contains(w.Body.String(), `"map":"fetching"`) {
 		t.Errorf("health: %d %s", w.Code, w.Body)
 	}
-	for _, path := range []string{"/map/style", "/map/tiles/00000000/0/0/0", "/wind/now"} {
+	for _, path := range []string{"/map/style", "/map/tiles/00000000/0/0/0", "/wind/now", "/swell/now"} {
 		w := get(h, path, "Origin", "https://nationcam.com")
 		if w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Access-Control-Allow-Origin") == "" {
 			t.Errorf("%s: %d %v", path, w.Code, w.Header())
@@ -123,7 +123,7 @@ func TestWind(t *testing.T) {
 	if w.Code != 200 || w.Header().Get("Cache-Control") != windCache || w.Header().Get("Content-Type") != "application/json" ||
 		!strings.HasPrefix(said, `{"data":[{"id":"hrrr-1","source":"HRRR","run":"2026-12-21T12:00:00Z","valid":"2026-12-21T13:00:00Z","good_until":"2026-12-21T16:00:00Z","outline":[[238,21.6],`) ||
 		!strings.Contains(said, `"grid":{"bounds":{"west":225.96875,"south":20.96875,"east":299.96875,"north":52.96875},"width_px":1184,"height_px":512}},{"id":"gfs-1"`) ||
-		!strings.HasSuffix(said, `"values":{"no_value":0,"step_ms":0.5,"planes":[{"name":"u","zero":128},{"name":"v","zero":128},{"name":"gust","zero":1}]}}`) {
+		!strings.HasSuffix(said, `"values":{"no_value":0,"step_ms":0.5,"planes":[{"name":"u","zero":128,"step":0.5},{"name":"v","zero":128,"step":0.5},{"name":"gust","zero":1,"step":0.5}]}}`) {
 		t.Errorf("%d %v %s", w.Code, w.Header(), said)
 	}
 	if w := get(h, "/wind/pictures/gfs-1"); w.Code != 200 || body(t, w) != "the rest" || w.Header().Get("Content-Type") != "image/png" || w.Header().Get("Cache-Control") != pictureCache {
@@ -140,6 +140,45 @@ func TestWind(t *testing.T) {
 	now = now.Add(9 * time.Hour)
 	if w := get(h, "/wind/now"); w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("half a day later: %d %v", w.Code, w.Header())
+	}
+}
+
+// someSwell is a picture of the sea, three hours old.
+func someSwell(now func() time.Time) *wind.Feed {
+	hour := now().UTC().Add(-3 * time.Hour)
+	return wind.NewFake(now, &wind.Picture{Source: wind.GFSWave, ID: "gfswave-1", Run: hour.Add(-6 * time.Hour), Valid: hour, PNG: []byte("the sea")})
+}
+
+func TestSwell(t *testing.T) {
+	now := time.Unix(1797865200, 0) // 2026-12-21 15:00 UTC
+	s := newServer("", 1, func() time.Time { return now })
+	h := s.routes()
+	if w := get(h, "/health"); !strings.Contains(w.Body.String(), `"swell":"none"`) {
+		t.Errorf("health without: %s", w.Body)
+	}
+	s.swell = someSwell(s.now)
+	w := get(h, "/swell/now")
+	said := body(t, w)
+	if w.Code != 200 || w.Header().Get("Cache-Control") != windCache ||
+		!strings.HasPrefix(said, `{"data":[{"id":"gfswave-1","source":"GFS-Wave","run":"2026-12-21T06:00:00Z","valid":"2026-12-21T12:00:00Z","good_until":"2026-12-22T00:00:00Z",`) ||
+		!strings.Contains(said, `"grid":{"bounds":{"west":139.875,"south":-15.125,"east":299.875,"north":75.125},"width_px":640,"height_px":361}}]`) ||
+		!strings.HasSuffix(said, `"values":{"no_value":0,"planes":[{"name":"height","zero":1,"step":0.1},{"name":"period","zero":1,"step":0.1},`+
+			`{"name":"east","zero":128,"step":0.007874015748031496},{"name":"north","zero":128,"step":0.007874015748031496}]}}`) {
+		t.Errorf("%d %v %s", w.Code, w.Header(), said)
+	}
+	if w := get(h, "/swell/pictures/gfswave-1"); w.Code != 200 || body(t, w) != "the sea" || w.Header().Get("Cache-Control") != pictureCache {
+		t.Errorf("picture: %d %v", w.Code, w.Header())
+	}
+	if w := get(h, "/wind/pictures/gfswave-1"); w.Code != 404 {
+		t.Error("the sea's picture is not the wind's")
+	}
+	if w := get(h, "/health"); !strings.Contains(w.Body.String(), `"swell":"ready"`) {
+		t.Errorf("health: %s", w.Body)
+	}
+	// Twelve hours past its time it is not the sea of now.
+	now = now.Add(9 * time.Hour)
+	if w := get(h, "/swell/now"); w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("past its time: %d %v", w.Code, w.Header())
 	}
 }
 

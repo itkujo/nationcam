@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -111,5 +112,34 @@ func TestAgainstAirports(t *testing.T) {
 		if off > 25 {
 			t.Errorf("%s: off by %.1f degrees on average", m.Name, off)
 		}
+	}
+}
+
+// Waves that a strong wind is raising run with it. The file says where waves
+// come from; the picture's arrow must say where they go, so in a gale it points
+// downwind, and the other way round it would be off by 180 degrees.
+func TestSeaAgainstWind(t *testing.T) {
+	_, gfs := recorded(t)
+	sea := decoded(t, GFSWave, step{time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC), 7})
+	g, cells := GFS.Grid, GFS.Grid.Width*GFS.Grid.Height
+	var offs []float64
+	for i := range cells {
+		height, east, north := sea[i], sea[2*cells+i], sea[3*cells+i]
+		u, v := float64(gfs[i]), float64(gfs[cells+i])
+		if height != height || height < 2 || math.Hypot(u, v) < 15 {
+			continue
+		}
+		goes := math.Atan2(float64(east), float64(north)) * 180 / math.Pi
+		blows := math.Atan2(u, v) * 180 / math.Pi // where the wind goes
+		offs = append(offs, math.Abs(apart(goes, blows)))
+	}
+	slices.Sort(offs)
+	if len(offs) < 500 {
+		t.Fatalf("only %d places of gale over high seas", len(offs))
+	}
+	median := offs[len(offs)/2]
+	t.Logf("%d places on the %dx%d grid: the waves go %.1f degrees from downwind (median)", len(offs), g.Width, g.Height, median)
+	if median > 30 {
+		t.Errorf("the waves go %.1f degrees from downwind: the picture has their direction the wrong way", median)
 	}
 }

@@ -54,8 +54,9 @@ func TestLockedMap(t *testing.T) {
 	now := time.Unix(exampleAt, 0).Add(-time.Minute)
 	s.now = func() time.Time { return now }
 	s.wind = someWind(s.now)
+	s.swell = someSwell(s.now)
 	h := s.routes()
-	paths := []string{"/map/style", "/map/tiles/" + s.ground.Load().Build() + "/0/0/0", "/map/glyphs/noto-sans-regular/0-255", "/wind/now", "/wind/pictures/hrrr-1"}
+	paths := []string{"/map/style", "/map/tiles/" + s.ground.Load().Build() + "/0/0/0", "/map/glyphs/noto-sans-regular/0-255", "/wind/now", "/wind/pictures/hrrr-1", "/swell/now", "/swell/pictures/gfswave-1"}
 	for name, c := range map[string]struct {
 		headers []string
 		status  int

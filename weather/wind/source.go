@@ -43,9 +43,18 @@ type Source struct {
 	Stale time.Duration
 	Grid  Grid
 	// Outline runs around the area where every point has a value: its corners
-	// as [longitude, latitude], longitudes as the grid's.
+	// as [longitude, latitude], longitudes as the grid's. Without Sparse it is
+	// checked on every picture.
 	Outline [][2]float64
-	decode  func(grib string, g Grid, run runner) ([]float32, error)
+	// Sparse is a source with no value on land: Outline is only its box.
+	Sparse bool
+	// fields are what is fetched, in the order the picture is made from.
+	fields []string
+	// Planes are the picture's parts from top to bottom.
+	Planes []Plane
+	// planes turns the fields into the planes' values; nil, they are the same.
+	planes func(fields []float32, cells int) []float32
+	decode func(grib string, g Grid, fields int, run runner) ([]float32, error)
 }
 
 // HRRR covers the lower 48 in 3 km squares, with a run every hour. Its own
@@ -59,7 +68,7 @@ var HRRR = &Source{
 	Grid: Grid{West: 226, South: 21, Width: 1184, Height: 512, Step: 0.0625},
 	Outline: [][2]float64{{238, 21.6}, {250, 23.8}, {262.5, 24.6}, {275, 23.8}, {287, 21.6}, {290.6, 34},
 		{297, 47}, {287, 50.2}, {262.5, 52.2}, {238, 50.2}, {228, 47}, {234.4, 34}},
-	decode: regridded,
+	decode: regridded, fields: windFields, Planes: Planes,
 }
 
 // GFS covers the world in quarter degrees, with a run every six hours. Kept is
@@ -72,7 +81,22 @@ var GFS = &Source{
 	every: 6, lag: 3*time.Hour + 30*time.Minute, furthest: 18, Stale: 12 * time.Hour,
 	Grid:    Grid{West: 140, South: -15, Width: 640, Height: 361, Step: 0.25},
 	Outline: [][2]float64{{140, -15}, {299.75, -15}, {299.75, 75}, {140, 75}},
-	decode:  cutOut,
+	decode:  cutOut, fields: windFields, Planes: Planes,
+}
+
+// GFSWave is the sea of GFS (DAN-658): its global quarter-degree grid, the
+// same part as GFS. Bays, sounds and the Great Lakes have no value in it, nor
+// has land. Its directions say where the waves come from (checked against
+// buoys in docs/weather-decoder-trial.md); the picture says where they go.
+var GFSWave = &Source{
+	ID: "gfswave", Name: "GFS-Wave",
+	url: func(run time.Time, ahead int) string {
+		return fmt.Sprintf("https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.%s/%02d/wave/gridded/gfswave.t%02dz.global.0p25.f%03d.grib2", run.Format("20060102"), run.Hour(), run.Hour(), ahead)
+	},
+	every: 6, lag: 3*time.Hour + 30*time.Minute, furthest: 18, Stale: 12 * time.Hour,
+	Grid:    GFS.Grid,
+	Outline: GFS.Outline, Sparse: true,
+	decode: cutOut, fields: waveFields, Planes: WavePlanes, planes: towards,
 }
 
 // step is one forecast: which run made it, for how many hours ahead.

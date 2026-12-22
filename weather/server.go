@@ -30,7 +30,7 @@ const (
 	oldTileCache = "private, max-age=300"
 	glyphCache   = "private, max-age=2592000"
 	styleCache   = "private, max-age=3600"
-	// What wind there is changes about once an hour; a picture never does.
+	// What wind or sea there is changes about once an hour; a picture never does.
 	windCache    = "private, max-age=60"
 	pictureCache = "private, max-age=86400, immutable"
 
@@ -50,6 +50,7 @@ type server struct {
 	// ground is the open map; nil until there is one.
 	ground atomic.Pointer[basemap.Map]
 	wind   *wind.Feed
+	swell  *wind.Feed
 	// key checks passes (pass.go); empty, anyone may ask.
 	key  []byte
 	hops int
@@ -61,7 +62,7 @@ type server struct {
 }
 
 func newServer(key string, hops int, now func() time.Time) *server {
-	return &server{wind: wind.New(now), key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
+	return &server{wind: wind.NewWind(now), swell: wind.NewSwell(now), key: []byte(key), hops: hops, now: now, asked: map[netip.Prefix]int{}}
 }
 
 func (s *server) routes() http.Handler {
@@ -71,6 +72,8 @@ func (s *server) routes() http.Handler {
 	files.HandleFunc("GET /map/glyphs/{font}/{range}", s.glyphs)
 	files.HandleFunc("GET /wind/now", s.windNow)
 	files.HandleFunc("GET /wind/pictures/{id}", s.windPicture)
+	files.HandleFunc("GET /swell/now", s.swellNow)
+	files.HandleFunc("GET /swell/pictures/{id}", s.swellPicture)
 
 	guarded := s.locked(files)
 
@@ -78,16 +81,19 @@ func (s *server) routes() http.Handler {
 	// Alive, whether or not the map is there yet: a deploy must not be undone
 	// because the map takes its time.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		ground, air := "ready", "ready"
+		ground, air, sea := "ready", "ready", "ready"
 		if s.ground.Load() == nil {
 			ground = "fetching"
 		}
 		if len(s.wind.Now()) == 0 {
 			air = "none"
 		}
+		if len(s.swell.Now()) == 0 {
+			sea = "none"
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","map":"` + ground + `","wind":"` + air + `"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","map":"` + ground + `","wind":"` + air + `","swell":"` + sea + `"}`))
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Vary", "Origin, Accept-Encoding")
@@ -171,6 +177,32 @@ func (s *server) glyphs(w http.ResponseWriter, r *http.Request) {
 // windNow says which pictures there are of the wind now and how to read them,
 // the better model first. One past its time is not among them.
 func (s *server) windNow(w http.ResponseWriter, r *http.Request) {
+	s.feedNow(w, r, s.wind, "there is no wind for now", struct {
+		NoValue int          `json:"no_value"`
+		StepMS  float64      `json:"step_ms"` // m/s = (byte - zero) * step_ms
+		Planes  []wind.Plane `json:"planes"`  // from top to bottom
+	}{0, wind.StepMS, wind.Planes})
+}
+
+// swellNow is the same for the sea: height in metres, period in seconds, and
+// the way the main waves travel as an arrow (east, north) of length one.
+// value = (byte - zero) * step.
+func (s *server) swellNow(w http.ResponseWriter, r *http.Request) {
+	s.feedNow(w, r, s.swell, "there is no swell for now", struct {
+		NoValue int          `json:"no_value"`
+		Planes  []wind.Plane `json:"planes"` // from top to bottom
+	}{0, wind.WavePlanes})
+}
+
+func (s *server) windPicture(w http.ResponseWriter, r *http.Request) {
+	s.feedPicture(w, r, s.wind)
+}
+
+func (s *server) swellPicture(w http.ResponseWriter, r *http.Request) {
+	s.feedPicture(w, r, s.swell)
+}
+
+func (s *server) feedNow(w http.ResponseWriter, r *http.Request, f *wind.Feed, none string, values any) {
 	type grid struct {
 		// The outer edges of the pixels, half a step beyond the points. East
 		// is past 180 for a grid over the date line.
@@ -184,20 +216,16 @@ func (s *server) windNow(w http.ResponseWriter, r *http.Request) {
 		Run    time.Time `json:"run"`
 		Valid  time.Time `json:"valid"`
 		Until  time.Time `json:"good_until"`
-		// The corners of the area where every place has a value.
+		// The corners of the area where every place has a value (the sea:
+		// only the box; land has none).
 		Outline [][2]float64 `json:"outline"`
 		Grid    grid         `json:"grid"`
 	}
-	type values struct {
-		NoValue int     `json:"no_value"`
-		StepMS  float64 `json:"step_ms"` // m/s = (byte - zero) * step_ms
-		Planes  any     `json:"planes"`  // from top to bottom
-	}
 	out := struct {
 		Data   []picture `json:"data"`
-		Values values    `json:"values"`
-	}{Values: values{0, wind.StepMS, wind.Planes}}
-	for _, p := range s.wind.Now() {
+		Values any       `json:"values"`
+	}{Values: values}
+	for _, p := range f.Now() {
 		g := p.Source.Grid
 		west, south := g.West-g.Step/2, g.South-g.Step/2
 		out.Data = append(out.Data, picture{p.ID, p.Source.Name, p.Run, p.Valid, p.Until(), p.Source.Outline, grid{
@@ -205,15 +233,15 @@ func (s *server) windNow(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Data == nil {
 		w.Header().Set("Retry-After", "300")
-		refuse(w, http.StatusServiceUnavailable, "there is no wind for now")
+		refuse(w, http.StatusServiceUnavailable, none)
 		return
 	}
 	b, _ := json.Marshal(out)
 	send(w, r, "application/json", windCache, b)
 }
 
-func (s *server) windPicture(w http.ResponseWriter, r *http.Request) {
-	p := s.wind.Picture(r.PathValue("id"))
+func (s *server) feedPicture(w http.ResponseWriter, r *http.Request, f *wind.Feed) {
+	p := f.Picture(r.PathValue("id"))
 	if p == nil {
 		refuse(w, http.StatusNotFound, "no such picture")
 		return
