@@ -35,7 +35,6 @@ import { buttonClasses } from '@/components/Button'
 import RuledGrid, { RuledCell } from '@/components/ui/RuledGrid'
 import NowPanel, { LocalClock, sinceLabel } from '@/components/NowPanel'
 import SnapshotStrip from '@/components/SnapshotStrip'
-import BannerSlot from '@/components/BannerSlot'
 import EditorialText from '@/components/EditorialText'
 import EmbedSnippet from '@/components/EmbedSnippet'
 import OfferCard from '@/components/viewing/OfferCard'
@@ -59,12 +58,6 @@ export const CTA_CLASS = buttonClasses({ variant: 'primary' })
 
 /** A tight surface: the card every block under the player sits in. */
 export const CARD = 'rounded-[2px] border border-border bg-surface0'
-
-/** The rail's banner: the `mobile` placement, from xl up only. Below xl the
- *  root layout shows that same placement under the page, and from xl up it
- *  shows `left` and `right` in the gutters, so no placement is ever asked for
- *  (or billed) twice on one page. Renders nothing until an ad is sold. */
-export const RAIL_BANNER = 'hidden xl:flex xl:justify-center'
 
 /** A link or button in the action bar under the player. */
 const ACTION =
@@ -199,10 +192,6 @@ export default function SublocationPage({
     sublocation.slug,
     camera ? camera.title : sublocation.name,
   )
-  const scope = camera
-    ? { videoId: camera.video_id }
-    : { sublocationId: sublocation.sublocation_id }
-
   return (
     <div className="wide pb-(--section-y)">
       <LocationsHeroSection
@@ -324,16 +313,7 @@ export default function SublocationPage({
                 <FieldNotesSection posts={relatedPosts} />
               </>
             }
-            rail={
-              <>
-                {hasVisit && <PlanVisitCard sublocation={sublocation} />}
-                <BannerSlot
-                  placement="mobile"
-                  {...scope}
-                  className={RAIL_BANNER}
-                />
-              </>
-            }
+            rail={hasVisit && <PlanVisitCard sublocation={sublocation} />}
           >
             {/* ── Camera strip — posters, not players ── */}
             {(videos.length > 1 || !featured) && (
