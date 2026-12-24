@@ -9,6 +9,22 @@ interface BannerSlotProps {
   sublocationId?: number
   stateId?: number
   className?: string
+  /**
+   * A CSS media query the slot needs, for a slot its `className` hides at
+   * other widths. While it does not match, no ad is asked for and nothing is
+   * rendered: an ad network cannot size a unit inside a hidden box, and a
+   * request for an ad nobody can see lowers the unit's fill figures.
+   */
+  media?: string
+}
+
+/**
+ * True when pasted unit code asks for its own ad (`adsbygoogle.push`), as
+ * AdSense's snippet does. A second push for the same unit is refused by the
+ * library with an error, so `injectCreative` only adds one when this is false.
+ */
+export function pushesItself(html: string): boolean {
+  return /adsbygoogle\b[^<]*\.push\s*\(/i.test(html)
 }
 
 /**
@@ -48,7 +64,7 @@ export function injectCreative(host: HTMLElement, html: string): void {
     script.textContent = old.textContent
     old.replaceWith(script)
   })
-  if (/adsbygoogle/i.test(html)) {
+  if (/adsbygoogle/i.test(html) && !pushesItself(html)) {
     try {
       const w = window as unknown as { adsbygoogle?: Array<unknown> }
       w.adsbygoogle = w.adsbygoogle || []
@@ -70,16 +86,32 @@ export default function BannerSlot({
   sublocationId,
   stateId,
   className,
+  media,
 }: BannerSlotProps) {
   const [ad, setAd] = useState<ServedAd | null>(null)
+  // A slot with a media query starts off (the server cannot know the width).
+  const [shown, setShown] = useState(!media)
   const hostRef = useRef<HTMLDivElement>(null)
   const impressedRef = useRef(false)
+
+  useEffect(() => {
+    if (!media) {
+      setShown(true)
+      return
+    }
+    const query = window.matchMedia(media)
+    const sync = () => setShown(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [media])
 
   // Fetch (client-only) whenever placement/scope changes.
   useEffect(() => {
     let cancelled = false
     impressedRef.current = false
     setAd(null)
+    if (!shown) return
     fetchBannerAd({ placement, videoId, sublocationId, stateId }).then(
       (next) => {
         if (!cancelled) setAd(next)
@@ -88,7 +120,7 @@ export default function BannerSlot({
     return () => {
       cancelled = true
     }
-  }, [placement, videoId, sublocationId, stateId])
+  }, [placement, videoId, sublocationId, stateId, shown])
 
   // Inject + execute the creative once we have one.
   useEffect(() => {
@@ -134,7 +166,12 @@ export default function BannerSlot({
   // AdSense records and routes its own clicks, so we must NOT wrap it. Only
   // direct-sold HTML that carries a click_url gets routed through our tracker.
   const isAdSense = /adsbygoogle/i.test(ad.html_code)
-  const creative = <div ref={hostRef} />
+  // A responsive unit takes the width of its box, and a box centred in a flex
+  // row has none of its own: without `w-full` the unit is 0px wide and the
+  // network refuses it ("No slot size for availableWidth=0").
+  const creative = (
+    <div ref={hostRef} className={isAdSense ? 'w-full' : undefined} />
+  )
 
   return (
     <aside className={className} aria-label="Advertisement">

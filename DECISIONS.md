@@ -1,5 +1,16 @@
 # Engineering decisions
 
+## 2026-12-24 · One horizontal ad slot at every width
+
+AdSense is approved. The placement stored as `mobile` is a horizontal
+responsive unit, and the owner wants it on desktop as well as phones. It now
+sits below the content at every width (970px at most), and the copies in the
+right rail of state and camera pages are gone, so a page still asks for each
+placement once. The side rails are asked for only from 1280px up: a hidden
+slot cannot be sized by the ad network and its request lowers the unit's fill
+figures. A responsive unit's box is given full width; centred in a flex row
+it was 0px wide and Google refused it.
+
 ## 2026-12-15 · CI coverage and GlitchTip releases
 
 CI checks both npm apps because Compose still builds the rollback SPA.

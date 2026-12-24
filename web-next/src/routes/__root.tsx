@@ -280,12 +280,22 @@ function adScopeFromMatches(matches: ReturnType<typeof useMatches>): AdScope {
  * placements sit beside the content on wide screens, but only when a campaign
  * is served: `BannerSlot` renders nothing on an empty answer, and the gutter
  * classes are on the slot itself, so with no side ad sold there is no gutter
- * element at all and the page keeps its full width. One mobile slot sits below
- * the content under 1280px (camera and state pages carry their own inline slot
- * on desktop, so it is hidden there to avoid a second impression). The home
- * page keeps its one slot below the wall at every width. App surfaces and
+ * element at all and the page keeps its full width. Under 1280px they are not
+ * asked for at all. The horizontal placement (stored as `mobile`) sits below
+ * the content at every width, on the home page too, and is the only copy of
+ * it on a page, so no placement is asked for or billed twice. App surfaces and
  * ad-free public pages have no ad slot.
  */
+/** Tailwind's `xl`: the width from which the side gutters exist. */
+const WIDE_SCREEN = '(min-width: 1280px)'
+
+/**
+ * The horizontal slot: full width on a phone, a 970px leaderboard at most on
+ * a desktop, centred. A fixed-size direct-sold creative is centred in it.
+ */
+const HORIZONTAL_SLOT =
+  'mx-auto mb-10 flex w-full max-w-[1002px] justify-center px-4'
+
 function PageBody({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const matches = useMatches()
@@ -298,10 +308,7 @@ function PageBody({ children }: { children: React.ReactNode }) {
     return (
       <main className="pt-14">
         {children}
-        <BannerSlot
-          placement="mobile"
-          className="mx-auto mb-10 flex justify-center px-4"
-        />
+        <BannerSlot placement="mobile" className={HORIZONTAL_SLOT} />
       </main>
     )
   }
@@ -315,15 +322,21 @@ function PageBody({ children }: { children: React.ReactNode }) {
   return (
     <main className="pt-14">
       <div className="relative mx-auto flex w-full justify-center gap-6">
-        <BannerSlot placement="left" {...scope} className={gutter} />
+        <BannerSlot
+          placement="left"
+          {...scope}
+          className={gutter}
+          media={WIDE_SCREEN}
+        />
         <div className="min-w-0 flex-1">{children}</div>
-        <BannerSlot placement="right" {...scope} className={gutter} />
+        <BannerSlot
+          placement="right"
+          {...scope}
+          className={gutter}
+          media={WIDE_SCREEN}
+        />
       </div>
-      <BannerSlot
-        placement="mobile"
-        {...scope}
-        className="mx-auto mb-10 flex justify-center px-4 xl:hidden"
-      />
+      <BannerSlot placement="mobile" {...scope} className={HORIZONTAL_SLOT} />
     </main>
   )
 }

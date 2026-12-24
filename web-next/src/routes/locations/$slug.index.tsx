@@ -13,7 +13,6 @@ import LocationsHeroSection from '@/components/LocationsHeroSection'
 import CameraToolbar from '@/components/CameraToolbar'
 import PosterTile, { usePosterTick } from '@/components/PosterTile'
 import CameraGrid from '@/components/CameraGrid'
-import BannerSlot from '@/components/BannerSlot'
 import OfferCard from '@/components/viewing/OfferCard'
 import {
   AboutBlock,
@@ -21,7 +20,6 @@ import {
   CTA_CLASS,
   ComingSoon,
   FeaturedBlock,
-  RAIL_BANNER,
 } from '@/components/SublocationPage'
 import {
   LiveDot,
@@ -153,16 +151,7 @@ function StatePage() {
             below={
               <AboutBlock title={`About ${state.name}`} text={state.about} />
             }
-            rail={
-              <>
-                {locationsList}
-                <BannerSlot
-                  placement="mobile"
-                  stateId={state.state_id}
-                  className={RAIL_BANNER}
-                />
-              </>
-            }
+            rail={locationsList}
           >
             {/* ── Every camera in the state, grouped by location ── */}
             <section
