@@ -73,10 +73,10 @@
 <div class="wrap">
   <header class="doc">
     <h1>NationCam Overwatch — Build Roadmap</h1>
-    <p class="sub">Snapshot <strong>2026-12-13</strong> — phase 1, the API foundation, is built. Everything the interface does is now an operation on <code>/api/v1</code>, and the web app calls nothing else. All of it went live on 2026-12-13. One step is left: switching the old routes off once nothing calls them. The progress bar is a rough judgement, not a measurement.</p>
+    <p class="sub">Snapshot <strong>2026-12-24</strong> — the API foundation, plans, billing and weather are live. Since 2026-12-14: the archive viewer has its timeline and stamped downloads; mail is built and switched off; each site page has a weather map (radar, wind, swell, buoys) on a base map we serve ourselves; the first three steps of our own streaming service are merged; the public site and the admin console were redesigned; and Google AdSense approved the site. The progress bar is a rough judgement, not a measurement, and the plan it measures has grown since it was drawn.</p>
     <div class="chips">
       <span class="chip">0 / 9 phases shipped · P1 live, one step left</span>
-      <span class="chip">138 operations live on /api/v1</span>
+      <span class="chip">153 operations live on /api/v1</span>
       <span class="chip">Benchmark: EarthCam Control Center</span>
       <span class="chip">Rule: every feature ships with its documented API</span>
     </div>
@@ -86,16 +86,16 @@
   <div class="card viz">
     <svg viewBox="0 0 768 410" xmlns="http://www.w3.org/2000/svg" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
     <title>NationCam Overwatch — Build Roadmap</title>
-    <desc>Timeline of the NationCam Overwatch build: multi-sensor dewarp, the build plan and an admin-only security fix are done; the API foundation is built, with every operation the interface uses on /api/v1 and the web app moved onto it, all of it live; then the move from Logto to Authentik, plans and retention, weather, archive viewing, mail, outputs, sharing, camera-side features and monitored security with DSI; single sign-on, direct ingest, integrations, AI and on-request solutions are parked as add-ons.</desc>
+    <desc>Timeline of the NationCam Overwatch build: multi-sensor dewarp, the build plan and an admin-only security fix are done; the API foundation is built, with every operation the interface uses on /api/v1 and the web app moved onto it, all of it live; then the move from Logto to Authentik, plans and retention, billing, weather, the weather map, archive viewing, mail, outputs, sharing, camera-side features and monitored security with DSI; single sign-on, direct ingest, integrations, AI and on-request solutions are parked as add-ons.</desc>
     <text x="24" y="34" font-size="22" font-weight="700" fill="var(--color-text-primary)">NationCam Overwatch — Build Roadmap</text>
-    <text x="24" y="57" font-size="13" fill="var(--color-text-secondary)">API foundation → Authentik → plans → billing → weather → archive → mail → outputs → sharing → camera → security</text>
-    <text x="744" y="78" font-size="11" text-anchor="end" fill="var(--color-text-secondary)">~46%</text>
+    <text x="24" y="57" font-size="13" fill="var(--color-text-secondary)">API foundation → Authentik → plans → billing → weather → map → archive → mail → outputs → sharing → camera → security</text>
+    <text x="744" y="78" font-size="11" text-anchor="end" fill="var(--color-text-secondary)">~52%</text>
     <rect x="24" y="84" width="720" height="6" rx="3" fill="var(--color-border-secondary)" opacity="0.5"/>
-    <rect x="24" y="84" width="331.2" height="6" rx="3" fill="#2f9e6b"/>
+    <rect x="24" y="84" width="374.4" height="6" rx="3" fill="#2f9e6b"/>
     <line x1="64" y1="180" x2="730" y2="180" stroke="#2f9e6b" stroke-width="3"/>
-    <path d="M730,180 C730,250 70,250 70,310" fill="none" stroke="var(--color-border-secondary)" stroke-width="2.5"/>
-    <line x1="70" y1="310" x2="82" y2="310" stroke="#e08a2b" stroke-width="3"/>
-    <line x1="82" y1="310" x2="700" y2="310" stroke="var(--color-border-secondary)" stroke-width="2.5"/>
+    <path d="M730,180 C730,250 60,250 60,310" fill="none" stroke="var(--color-border-secondary)" stroke-width="2.5"/>
+    <line x1="60" y1="310" x2="72" y2="310" stroke="#e08a2b" stroke-width="3"/>
+    <line x1="72" y1="310" x2="716" y2="310" stroke="var(--color-border-secondary)" stroke-width="2.5"/>
     <g fill="#2f9e6b">
     <circle cx="64" cy="180" r="13"/>
     <circle cx="397" cy="180" r="13"/>
@@ -114,57 +114,60 @@
     <g stroke="#2f9e6b" stroke-width="1.5" stroke-dasharray="2 2"><line x1="64" y1="167" x2="64" y2="118"/></g>
     <g fill="#2f9e6b"><circle cx="64" cy="150" r="7"/><circle cx="64" cy="126" r="7"/></g>
     <g font-size="9.5" font-weight="700" fill="#2f9e6b"><text x="75" y="153" text-anchor="start">DW.1</text><text x="75" y="129" text-anchor="start">DW.2</text></g>
-    <circle cx="70" cy="310" r="19" fill="none" stroke="#e08a2b" stroke-width="2" opacity="0.4"/>
-    <circle cx="70" cy="310" r="13" fill="#e08a2b"/>
-    <text x="70" y="313.5" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">P1</text>
-    <rect x="52" y="266" width="36" height="17" rx="8.5" fill="#e08a2b"/>
-    <text x="70" y="278.5" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">NEXT</text>
-    <circle cx="112" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="154" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
-    <circle cx="196" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
-    <circle cx="238" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
-    <circle cx="280" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="322" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="364" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="406" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="448" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="490" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
-    <circle cx="532" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
-    <circle cx="574" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
-    <circle cx="616" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
-    <circle cx="658" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
-    <circle cx="700" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
-    <text x="112" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">AUTH</text>
-    <text x="154" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P2</text>
-    <text x="196" y="313.5" font-size="8" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">BILL</text>
-    <text x="238" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P3</text>
-    <text x="280" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P4</text>
-    <text x="322" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P5</text>
-    <text x="364" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P6</text>
-    <text x="406" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P7</text>
-    <text x="448" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P8</text>
-    <text x="490" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P9</text>
-    <text x="532" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">SSO</text>
-    <text x="574" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">ING</text>
-    <text x="616" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">INT</text>
-    <text x="658" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">AI</text>
-    <text x="700" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">REQ</text>
-    <text x="70" y="335" font-size="10.5" fill="var(--color-text-primary)" font-weight="600" text-anchor="middle">API</text>
-    <text x="112" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Authentik</text>
-    <text x="154" y="335" font-size="10.5" fill="var(--color-text-primary)" font-weight="600" text-anchor="middle">Plans</text>
-    <text x="196" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Billing</text>
-    <text x="238" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Weather</text>
-    <text x="280" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Archive</text>
-    <text x="322" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Mail</text>
-    <text x="364" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Outputs</text>
-    <text x="406" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Sharing</text>
-    <text x="448" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Camera</text>
-    <text x="490" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Security</text>
-    <text x="532" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">SSO</text>
-    <text x="574" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">Ingest</text>
-    <text x="616" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">Integr.</text>
-    <text x="658" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">AI</text>
-    <text x="700" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">On request</text>
+    <circle cx="60" cy="310" r="19" fill="none" stroke="#e08a2b" stroke-width="2" opacity="0.4"/>
+    <circle cx="60" cy="310" r="13" fill="#e08a2b"/>
+    <text x="60" y="313.5" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">P1</text>
+    <rect x="42" y="266" width="36" height="17" rx="8.5" fill="#e08a2b"/>
+    <text x="60" y="278.5" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">NEXT</text>
+    <circle cx="101" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="142" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
+    <circle cx="183" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
+    <circle cx="224" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
+    <circle cx="265" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
+    <circle cx="306" cy="310" r="13" fill="var(--color-background-primary)" stroke="#2f9e6b" stroke-width="2.5"/>
+    <circle cx="347" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="388" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="429" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="470" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="511" cy="310" r="13" fill="var(--color-background-primary)" stroke="var(--color-border-secondary)" stroke-width="2"/>
+    <circle cx="552" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
+    <circle cx="593" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
+    <circle cx="634" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
+    <circle cx="675" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
+    <circle cx="716" cy="310" r="13" fill="var(--color-background-primary)" stroke="#6b6fe0" stroke-width="2.5"/>
+    <text x="101" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">AUTH</text>
+    <text x="142" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P2</text>
+    <text x="183" y="313.5" font-size="8" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">BILL</text>
+    <text x="224" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P3</text>
+    <text x="265" y="313.5" font-size="8" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">MAP</text>
+    <text x="306" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P4</text>
+    <text x="347" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P5</text>
+    <text x="388" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P6</text>
+    <text x="429" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P7</text>
+    <text x="470" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P8</text>
+    <text x="511" y="313.5" font-size="9" font-weight="700" fill="var(--color-text-secondary)" text-anchor="middle">P9</text>
+    <text x="552" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">SSO</text>
+    <text x="593" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">ING</text>
+    <text x="634" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">INT</text>
+    <text x="675" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">AI</text>
+    <text x="716" y="313.5" font-size="9" font-weight="700" fill="#6b6fe0" text-anchor="middle">REQ</text>
+    <text x="60" y="335" font-size="10.5" fill="var(--color-text-primary)" font-weight="600" text-anchor="middle">API</text>
+    <text x="101" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Authentik</text>
+    <text x="142" y="335" font-size="10.5" fill="var(--color-text-primary)" font-weight="600" text-anchor="middle">Plans</text>
+    <text x="183" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Billing</text>
+    <text x="224" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Weather</text>
+    <text x="265" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Map</text>
+    <text x="306" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Archive</text>
+    <text x="347" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Mail</text>
+    <text x="388" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Outputs</text>
+    <text x="429" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Sharing</text>
+    <text x="470" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Camera</text>
+    <text x="511" y="335" font-size="10.5" fill="var(--color-text-secondary)" text-anchor="middle">Security</text>
+    <text x="552" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">SSO</text>
+    <text x="593" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">Stream</text>
+    <text x="634" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">Integr.</text>
+    <text x="675" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">AI</text>
+    <text x="716" y="335" font-size="10.5" fill="#6b6fe0" font-weight="600" text-anchor="middle">On request</text>
     <g font-size="11" fill="var(--color-text-secondary)">
     <circle cx="110" cy="388" r="6" fill="#2f9e6b"/><text x="122" y="392">Shipped &amp; live</text>
     <circle cx="232" cy="388" r="4" fill="#2f9e6b"/><text x="241" y="392">Revision</text>
@@ -222,31 +225,52 @@
         <tr><td class="code">↳ BILL.3</td><td>Customers create their own company account; private cameras on a paying account go live without review</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ BILL.4</td><td>Card payment through Stripe (checkout, billing page, payment events), built and switched off</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ BILL.5</td><td>Stripe live: open the account, set prices and keys, test, switch on</td><td><span class="badge b-todo">Not started — needs the Stripe account</span></td></tr>
-        <tr><td class="code">ADS</td><td>Google AdSense readiness review <em>(DAN-628 · ads.txt, site approval, privacy and consent, ad placement rules, page speed with ads on · can run at any time, needs the AdSense console)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
+        <tr><td class="code">ADS</td><td>Google AdSense <em>(DAN-628 · ads.txt, site approval, privacy and consent, ad placement rules · approved 2026-12-24)</em></td><td><span class="badge b-partial">Approved 2026-12-24 — three units live; consent for European visitors open</span></td></tr>
+        <tr><td class="code">↳ ADS.1</td><td>Readiness review: ads.txt, the site tag and the policy pages</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ADS.2</td><td>Site approved; left rail, right rail and horizontal units placed as House ads from the admin console</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ADS.3</td><td>Horizontal unit at every width; slots that are hidden ask for no ad</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ADS.4</td><td>Consent message for visitors from Europe and the UK</td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">P3</td><td>Weather and site conditions <em>(DAN-577 · weather stamped on each photo, site conditions page; station-ready)</em></td><td><span class="badge b-partial">Built and deployed 2026-12-14 — in bug test</span></td></tr>
         <tr><td class="code">↳ P3.1</td><td>Weather recorded every 15 minutes for paying accounts’ locations, each reading with its source</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ P3.2</td><td>Site conditions for members of private locations: weather, forecast, lightning, alerts; badges on Overwatch</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ P3.3</td><td>Conditions beside each photo in the viewer and in the API</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ P3.4</td><td>A page per site: alert history and weather days against rules the account sets</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
         <tr><td class="code">↳ P3.5</td><td>Gaps after an outage filled in later and labelled as such</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
-        <tr><td class="code">P4</td><td>Archive viewing <em>(DAN-578 · timeline, time lock, compare slider and x-ray, stamped downloads)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
-        <tr><td class="code">P5</td><td>Mail <em>(DAN-579 · JMAP sender on our Stalwart server, invites, alerts, digest)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
+        <tr><td class="code">MAP</td><td>Weather map <em>(DAN-641 to DAN-661 · radar, wind, swell and buoys on each site’s page, on a base map we serve ourselves · added to the plan 2026-12-24)</em></td><td><span class="badge b-partial">Built and deployed 2026-12-22 — in bug test</span></td></tr>
+        <tr><td class="code">↳ MAP.1</td><td>Radar around a site from NOAA, with rings and the last hour as a loop; NOAA is never told where the site is</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ MAP.2</td><td>Our own weather service and dark base map; radar smoothed over a map that pans and zooms</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ MAP.3</td><td>The weather service answers only requests our API gave a pass</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ MAP.4</td><td>Wind: hourly NOAA feed, colours and flowing particles; the map opens on wind</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ MAP.5</td><td>Swell: NOAA wave feed, height colours and moving crests, filled to the shore</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ MAP.6</td><td>NOAA buoys’ latest measurements beside the model</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">P4</td><td>Archive viewing <em>(DAN-578 · timeline, time lock, compare slider and x-ray, stamped downloads)</em></td><td><span class="badge b-partial">In progress — timeline and stamped downloads live; time lock and compare not started</span></td></tr>
+        <tr><td class="code">↳ P4.1</td><td>A timeline for the day, with stepping between the days that have photos</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ P4.2</td><td>Same time every day, locked on the timeline <em>(DAN-590)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
+        <tr><td class="code">↳ P4.3</td><td>Compare two dates: slider and x-ray <em>(DAN-591)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
+        <tr><td class="code">↳ P4.4</td><td>Date, time and weather printed on a downloaded photo, for members and on the public archive</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">P5</td><td>Mail <em>(DAN-579 · JMAP sender on our Stalwart server, invites, alerts, digest)</em></td><td><span class="badge b-partial">First step built 2026-12-21 — switched off until the mailbox is set up</span></td></tr>
+        <tr><td class="code">↳ P5.1</td><td>Sender over JMAP, emailed invitations, members shown by name</td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ P5.2</td><td>Alerts and the weekly digest</td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">P6</td><td>Outputs and AI connector <em>(DAN-580 · time-lapse with limits, film request, reports, export, MCP endpoint)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">P7</td><td>Sharing and navigation <em>(DAN-581 · share links, branded page, favourites and search, map, web app and push)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">P8</td><td>Camera-side <em>(DAN-582 · recorded video from the SD card, PTZ presets, camera health; all through ncstreamer and command)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">P9</td><td>Monitored security with DSI <em>(DAN-583 · on-camera analytics to alarm and clip, handed to DSI's monitoring software)</em></td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">SSO</td><td>Single sign-on <em>(DAN-568 · parked until the move from Logto to Authentik)</em></td><td><span class="badge b-addon">Parked</span></td></tr>
-        <tr><td class="code">ING</td><td>Direct ingest <em>(DAN-569 · replace Restreamer; command stays control-only)</em></td><td><span class="badge b-addon">Parked</span></td></tr>
+        <tr><td class="code">ING</td><td>Our own streaming service <em>(DAN-569 · stock MediaMTX in place of Restreamer; command stays control-only)</em></td><td><span class="badge b-addon">In build — three steps merged, no camera on it yet</span></td></tr>
+        <tr><td class="code">↳ ING.1</td><td>Stock MediaMTX measured and proven, its API client, and the design <em>(DAN-638)</em></td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ING.2</td><td>The streaming host’s agent, its image and the finished stack <em>(DAN-640)</em></td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ING.3</td><td>Tables, sealed secrets, and one place that says where a camera streams <em>(DAN-642)</em></td><td><span class="badge b-done">Revision — shipped</span></td></tr>
+        <tr><td class="code">↳ ING.4</td><td>Run the stack on its host and move cameras off Restreamer</td><td><span class="badge b-todo">Not started</span></td></tr>
         <tr><td class="code">INT</td><td>Procore and Autodesk integrations <em>(DAN-570)</em></td><td><span class="badge b-addon">Parked</span></td></tr>
         <tr><td class="code">AI</td><td>AI safety detection and analytics <em>(DAN-571 · much later)</em></td><td><span class="badge b-addon">Parked</span></td></tr>
         <tr><td class="code">REQ</td><td>On-request solutions <em>(DAN-572 gigapixel · DAN-573 BIM/4D, 360° tours, drone)</em></td><td><span class="badge b-addon">Build when a customer asks</span></td></tr>
       </tbody>
     </table>
-    <p style="font-size:13px;color:var(--color-text-secondary);margin:14px 0 0;">Order is the filing order agreed on 2026-12-03; the Authentik move was slotted after P1 on 2026-12-04. P1 comes first so everything after it is built API-first. The only size estimate so far is for P1: 6 to 9 weeks, plus 2 to 3 for webhooks and the AI endpoint. That figure comes from the API audit and is an estimate, not a measurement. No other phase has been sized. Still to do inside P1: switch the old unversioned routes off once the log shows nothing still calls them. Stream playback, stills and uploads keep their current addresses on purpose.</p>
+    <p style="font-size:13px;color:var(--color-text-secondary);margin:14px 0 0;">Order is the filing order agreed on 2026-12-03; the Authentik move was slotted after P1 on 2026-12-04. P1 comes first so everything after it is built API-first. The only size estimate so far is for P1: 6 to 9 weeks, plus 2 to 3 for webhooks and the AI endpoint. That figure comes from the API audit and is an estimate, not a measurement. No other phase has been sized. Still to do inside P1: switch the old unversioned routes off once the log shows nothing still calls them. Stream playback, stills and uploads keep their current addresses on purpose. On 2026-12-24 the weather map (MAP) was added as a track of its own, since it grew well past what P3 described, and the streaming service (ING) moved from parked to in build.</p>
   </div>
 
   <div class="card">
-    <h2>Build log — to 2026-12-13</h2>
+    <h2>Build log — to 2026-12-24</h2>
     <table>
       <thead><tr><th>PR</th><th>Step</th><th>What shipped</th></tr></thead>
       <tbody>
@@ -292,15 +316,39 @@
         <tr><td class="code">#160</td><td>—</td><td>Thumbnails, stills and archive for cameras on an outside stream; 50 state road cameras added</td></tr>
         <tr><td class="code">#162</td><td>BILL.1–4</td><td>Customer onboarding and billing: billing state and freeze, sales-led setup, self-serve accounts, card payment switched off</td></tr>
         <tr><td class="code">#165</td><td>P3.1–5</td><td>Weather recording, site conditions for members, conditions on photos, weather days, gap fill; public visibility figure corrected</td></tr>
+        <tr><td class="code">#164, #185</td><td>—</td><td>Error reports from the API and the website to GlitchTip, tagged with the release; CI runs for both web apps</td></tr>
+        <tr><td class="code">#168, #170</td><td>—</td><td>Posters keep a last good copy when a camera’s still fails; a failed outside still is recovered from its stream</td></tr>
+        <tr><td class="code">#169, #177</td><td>—</td><td>Admin console rebuilt as a full-width workspace: Ops tab, grouped sidebar, visual lists</td></tr>
+        <tr><td class="code">#171–#174, #179–#182, #184</td><td>—</td><td>Public site redesign: live wall and US camera map on the home page, /pricing in place of /construction, new viewing pages, customer dashboard shell, new shield logo and watermark</td></tr>
+        <tr><td class="code">#175, #183</td><td>—</td><td>Analytics moved from PostHog to self-hosted Umami, sent through the site’s own address; Analytics tab in the admin console</td></tr>
+        <tr><td class="code">#167, #176, #178, #186</td><td>—</td><td>Fixes: recorded video shown as coming soon, snapshot viewer crash, missing fullscreen support, “Planned” on the locations pages</td></tr>
+        <tr><td class="code">#188</td><td>P4.1</td><td>Archive timeline with day stepping on the member camera page</td></tr>
+        <tr><td class="code">#187</td><td>P4.4</td><td>Date, time and weather printed on downloaded photos</td></tr>
+        <tr><td class="code">#189</td><td>P4</td><td>Smooth scrubbing, stamped public downloads, one lightbox for both archive pages</td></tr>
+        <tr><td class="code">#190, #191</td><td>—</td><td>Find my location and address lookup, API first; Google place IDs kept and their coordinates refreshed</td></tr>
+        <tr><td class="code">#193</td><td>P5.1</td><td>Mail over JMAP, emailed invitations and member names, shipped switched off</td></tr>
+        <tr><td class="code">#194</td><td>—</td><td>Dashboard opens on the account that has cameras; company admins rename their company</td></tr>
+        <tr><td class="code">#198</td><td>—</td><td>A valid phone number is required on the public forms</td></tr>
+        <tr><td class="code">#192</td><td>ING.1</td><td>Stock MediaMTX proven, its API client, the streaming service designed</td></tr>
+        <tr><td class="code">#195</td><td>ING.2</td><td>The streaming host’s agent, its image and the stack</td></tr>
+        <tr><td class="code">#196</td><td>ING.3</td><td>Streaming tables, sealed secrets, one place that says where a camera streams</td></tr>
+        <tr><td class="code">#197</td><td>MAP.1</td><td>NOAA weather radar on the member site page</td></tr>
+        <tr><td class="code">#199</td><td>MAP.2</td><td>Radar on a real map: the weather service, a self-hosted dark base map, pan and zoom</td></tr>
+        <tr><td class="code">#200</td><td>MAP</td><td>Trial of one decoder for NOAA’s radar, wind and wave files</td></tr>
+        <tr><td class="code">#201</td><td>MAP.3</td><td>Passes for the weather service</td></tr>
+        <tr><td class="code">#202–#204</td><td>MAP.4</td><td>Wind on the site map: hourly feed, colour layer, flowing particles, shown first</td></tr>
+        <tr><td class="code">#205, #206</td><td>MAP.5</td><td>Swell on the map; clear map lines over wind and swell</td></tr>
+        <tr><td class="code">#207</td><td>MAP.6</td><td>NOAA buoys on the weather map</td></tr>
+        <tr><td class="code">#208</td><td>ADS.3</td><td>Horizontal ad slot at every width; hidden slots ask for no ad</td></tr>
       </tbody>
     </table>
-    <p style="font-size:13px;color:var(--color-text-secondary);margin:12px 0 0;">Everything in this log is deployed (checked 2026-12-14: the live spec lists 138 operations; public pages, a camera page, its archive, a stream link and a poster all load; calls without a credential are refused; old routes answer with a deprecation mark). Sign-in through Authentik and staff access to the admin console were confirmed by the owner on 2026-12-13. Not yet tried for real: staying signed in past an hour, sign-out, sign-up as a normal user, the invite flow, the signed-in screens (dashboard, Overwatch, admin console) on the new calls, a webhook delivered to a customer's receiver, the connector used from an AI client, and camera writes against the real streaming server.</p>
+    <p style="font-size:13px;color:var(--color-text-secondary);margin:12px 0 0;">Checked 2026-12-24: the live spec lists 153 operations, the public site loads, the weather service reports its map, wind, swell and buoys ready, and a Google ad was seen in the right rail. Not running anywhere yet: the streaming stack. Built and switched off: mail and card payment. #208 is merged and waits for the next deploy of the website. The rest of what merged after 2026-12-14 was not checked one by one. Sign-in through Authentik and staff access to the admin console were confirmed by the owner on 2026-12-13. Not yet tried for real: staying signed in past an hour, sign-out, sign-up as a normal user, the invite flow, the signed-in screens (dashboard, Overwatch, admin console) on the new calls, a webhook delivered to a customer's receiver, the connector used from an AI client, and camera writes against the real streaming server.</p>
   </div>
 
   <div class="card">
     <h2>Parked (filed, not scheduled)</h2>
     <p style="margin:0 0 6px;"><strong style="color:var(--addon)">SSO</strong> — waits for the move from Logto to Authentik (now scheduled after P1). Stored user ids are Logto ids, so that move also needs an id mapping.</p>
-    <p style="margin:0 0 6px;"><strong style="color:var(--addon)">ING · Direct ingest</strong> — cameras straight to NationCam, replacing Restreamer. command.nationcam.com stays the admin-only control tool.</p>
+    <p style="margin:0 0 6px;"><strong style="color:var(--addon)">ING · Our own streaming service</strong> — no longer parked. It is being built on stock MediaMTX in place of Restreamer; three steps are merged and nothing uses it yet, so every camera is still on Restreamer. command.nationcam.com stays the admin-only control tool.</p>
     <p style="margin:0 0 6px;"><strong style="color:var(--addon)">INT · Procore and Autodesk</strong> — easier now that the P1 API and webhooks exist.</p>
     <p style="margin:0 0 6px;"><strong style="color:var(--addon)">AI · Safety detection and analytics</strong> — wanted in full, deliberately much later.</p>
     <p style="margin:0 0 6px;"><strong style="color:var(--addon)">REQ · On request</strong> — gigapixel, BIM/4D, 360° tours and drone: built when a customer asks.</p>
@@ -309,7 +357,7 @@
   <div class="card">
     <h2>Critical path from here</h2>
     <p class="path"><b>P1 API</b> → <b>Authentik</b> → <b>P2 Plans</b> → <b>Onboarding and billing</b> → <b>P3 Weather</b> → <b>P4 Archive</b> → <b>P5 Mail</b> → <b>P6 Outputs</b> → <b>P7 Sharing</b> → <b>P8 Camera</b> → <b>P9 Security</b></p>
-    <p style="font-size:13.5px;color:var(--color-text-secondary);margin:6px 0 0;">The Authentik move sits after P1 and must land before P5. Onboarding and billing (DAN-627, filed 2026-12-13) follows P2 because payment needs plans to exist and sign-up touches the login system; its welcome and receipt emails wait for P5. P9 builds on P8 (camera events travel through ncstreamer and command) and on knowing which monitoring software DSI uses. Alerts in P5 need the weather data from P3. The AdSense readiness review (DAN-628, filed 2026-12-13) depends on no other phase and is not on the line above: ads.txt, the site tag and the policy pages are already live; consent for European visitors and approval in the AdSense console are the open items.</p>
+    <p style="font-size:13.5px;color:var(--color-text-secondary);margin:6px 0 0;">The Authentik move sits after P1 and must land before P5. Onboarding and billing (DAN-627, filed 2026-12-13) follows P2 because payment needs plans to exist and sign-up touches the login system; its welcome and receipt emails wait for P5. P9 builds on P8 (camera events travel through ncstreamer and command) and on knowing which monitoring software DSI uses. Alerts in P5 need the weather data from P3. AdSense depends on no other phase and is not on the line above: the site was approved on 2026-12-24 and three units are live; a consent message for European visitors is the open item. The weather map and the streaming service are not on the line either: the map grew out of P3, and the streaming service was pulled forward from the parked list.</p>
   </div>
 
   <div class="card">
@@ -324,10 +372,17 @@
       <li>Webhooks fire only for changes made through /api/v1; changes made in the web app start firing them once it moves onto v1.</li>
       <li>The account limit of 10 cameras also applies to API tokens; decide whether Overwatch plans raise it.</li>
       <li>First camera added by token after deploy is the first run of the write operations against the real streaming server.</li>
-      <li>#113 (dewarp profiles as data) conflicts with main and needs the newer calibration and colour-matching settings.</li>
+      <li>#113 (dewarp profiles as data) conflicts with main in 13 files and predates /api/v1; landing it is DAN-666.</li>
       <li>Dewarp calibration and colour matching have not been checked on the live production stream.</li>
       <li>Check whether Logto allows open sign-up.</li>
       <li>Owner to answer: which monitoring software DSI uses; whether any customer was sold video or photo-a-minute plans.</li>
+      <li>Archive viewing: the same-time lock (DAN-590) and compare (DAN-591) are the next steps of P4.</li>
+      <li>Mail sends nothing until the Stalwart mailbox, its key and the sender address are set on the API.</li>
+      <li>Streaming: the stack has to run on its own host before any camera moves to it.</li>
+      <li>Ads: a House ad also shows on state road-camera pages, so check that each road agency’s terms allow advertising beside its feed. There is no consent message for European and UK visitors in the site’s code.</li>
+      <li>The privacy page still names PostHog; analytics moved to Umami on 2026-12-15.</li>
+      <li>Traffic figures now sit on a RelentNet server shared with other sites, and the route that carries them (/_rn) is set up outside this repository.</li>
+      <li>The copy of this roadmap at command.nationcam.com/roadmap is published from another repository and is not updated by a change here.</li>
     </ul>
   </div>
 
@@ -338,14 +393,14 @@
   "meta": {
     "title": "NationCam Overwatch — Build Roadmap",
     "svgTitle": "NationCam Overwatch — Build Roadmap",
-    "svgSubtitle": "API foundation → Authentik → plans → billing → weather → archive → mail → outputs → sharing → camera → security",
-    "desc": "Timeline of the NationCam Overwatch build: multi-sensor dewarp, the build plan and an admin-only security fix are done; the API foundation is built, with every operation the interface uses on /api/v1 and the web app moved onto it, all of it live; then the move from Logto to Authentik, plans and retention, weather, archive viewing, mail, outputs, sharing, camera-side features and monitored security with DSI; single sign-on, direct ingest, integrations, AI and on-request solutions are parked as add-ons.",
-    "snapshot": "2026-12-13",
-    "progress": 46,
-    "subtitle": "Snapshot <strong>2026-12-13<\/strong> — phase 1, the API foundation, is built. Everything the interface does is now an operation on <code>/api/v1<\/code>, and the web app calls nothing else. All of it went live on 2026-12-13. One step is left: switching the old routes off once nothing calls them. The progress bar is a rough judgement, not a measurement.",
+    "svgSubtitle": "API foundation → Authentik → plans → billing → weather → map → archive → mail → outputs → sharing → camera → security",
+    "desc": "Timeline of the NationCam Overwatch build: multi-sensor dewarp, the build plan and an admin-only security fix are done; the API foundation is built, with every operation the interface uses on /api/v1 and the web app moved onto it, all of it live; then the move from Logto to Authentik, plans and retention, billing, weather, the weather map, archive viewing, mail, outputs, sharing, camera-side features and monitored security with DSI; single sign-on, direct ingest, integrations, AI and on-request solutions are parked as add-ons.",
+    "snapshot": "2026-12-24",
+    "progress": 52,
+    "subtitle": "Snapshot <strong>2026-12-24<\/strong> — the API foundation, plans, billing and weather are live. Since 2026-12-14: the archive viewer has its timeline and stamped downloads; mail is built and switched off; each site page has a weather map (radar, wind, swell, buoys) on a base map we serve ourselves; the first three steps of our own streaming service are merged; the public site and the admin console were redesigned; and Google AdSense approved the site. The progress bar is a rough judgement, not a measurement, and the plan it measures has grown since it was drawn.",
     "chips": [
       "0 / 9 phases shipped · P1 live, one step left",
-      "138 operations live on /api/v1",
+      "153 operations live on /api/v1",
       "Benchmark: EarthCam Control Center",
       "Rule: every feature ships with its documented API"
     ],
@@ -564,10 +619,29 @@
     },
     {
       "code": "ADS",
-      "label": "Google AdSense readiness review <em>(DAN-628 · ads.txt, site approval, privacy and consent, ad placement rules, page speed with ads on · can run at any time, needs the AdSense console)<\/em>",
+      "label": "Google AdSense <em>(DAN-628 · ads.txt, site approval, privacy and consent, ad placement rules · approved 2026-12-24)<\/em>",
       "short": "AdSense",
       "status": "ahead",
-      "revisions": []
+      "revisions": [
+        {
+          "code": "ADS.1",
+          "label": "Readiness review: ads.txt, the site tag and the policy pages"
+        },
+        {
+          "code": "ADS.2",
+          "label": "Site approved; left rail, right rail and horizontal units placed as House ads from the admin console"
+        },
+        {
+          "code": "ADS.3",
+          "label": "Horizontal unit at every width; slots that are hidden ask for no ad"
+        },
+        {
+          "code": "ADS.4",
+          "label": "Consent message for visitors from Europe and the UK",
+          "statusLabel": "Not started"
+        }
+      ],
+      "statusLabel": "Approved 2026-12-24 — three units live; consent for European visitors open"
     },
     {
       "code": "P3",
@@ -599,18 +673,82 @@
       ]
     },
     {
+      "code": "MAP",
+      "label": "Weather map <em>(DAN-641 to DAN-661 · radar, wind, swell and buoys on each site’s page, on a base map we serve ourselves · added to the plan 2026-12-24)<\/em>",
+      "short": "Map",
+      "status": "ahead",
+      "statusLabel": "Built and deployed 2026-12-22 — in bug test",
+      "revisions": [
+        {
+          "code": "MAP.1",
+          "label": "Radar around a site from NOAA, with rings and the last hour as a loop; NOAA is never told where the site is"
+        },
+        {
+          "code": "MAP.2",
+          "label": "Our own weather service and dark base map; radar smoothed over a map that pans and zooms"
+        },
+        {
+          "code": "MAP.3",
+          "label": "The weather service answers only requests our API gave a pass"
+        },
+        {
+          "code": "MAP.4",
+          "label": "Wind: hourly NOAA feed, colours and flowing particles; the map opens on wind"
+        },
+        {
+          "code": "MAP.5",
+          "label": "Swell: NOAA wave feed, height colours and moving crests, filled to the shore"
+        },
+        {
+          "code": "MAP.6",
+          "label": "NOAA buoys’ latest measurements beside the model"
+        }
+      ]
+    },
+    {
       "code": "P4",
       "label": "Archive viewing <em>(DAN-578 · timeline, time lock, compare slider and x-ray, stamped downloads)<\/em>",
       "short": "Archive",
       "status": "ahead",
-      "revisions": []
+      "revisions": [
+        {
+          "code": "P4.1",
+          "label": "A timeline for the day, with stepping between the days that have photos"
+        },
+        {
+          "code": "P4.2",
+          "label": "Same time every day, locked on the timeline <em>(DAN-590)<\/em>",
+          "statusLabel": "Not started"
+        },
+        {
+          "code": "P4.3",
+          "label": "Compare two dates: slider and x-ray <em>(DAN-591)<\/em>",
+          "statusLabel": "Not started"
+        },
+        {
+          "code": "P4.4",
+          "label": "Date, time and weather printed on a downloaded photo, for members and on the public archive"
+        }
+      ],
+      "statusLabel": "In progress — timeline and stamped downloads live; time lock and compare not started"
     },
     {
       "code": "P5",
       "label": "Mail <em>(DAN-579 · JMAP sender on our Stalwart server, invites, alerts, digest)<\/em>",
       "short": "Mail",
       "status": "ahead",
-      "revisions": []
+      "revisions": [
+        {
+          "code": "P5.1",
+          "label": "Sender over JMAP, emailed invitations, members shown by name"
+        },
+        {
+          "code": "P5.2",
+          "label": "Alerts and the weekly digest",
+          "statusLabel": "Not started"
+        }
+      ],
+      "statusLabel": "First step built 2026-12-21 — switched off until the mailbox is set up"
     },
     {
       "code": "P6",
@@ -650,11 +788,29 @@
     },
     {
       "code": "ING",
-      "label": "Direct ingest <em>(DAN-569 · replace Restreamer; command stays control-only)<\/em>",
-      "short": "Ingest",
+      "label": "Our own streaming service <em>(DAN-569 · stock MediaMTX in place of Restreamer; command stays control-only)<\/em>",
+      "short": "Stream",
       "status": "addon",
-      "statusLabel": "Parked",
-      "revisions": []
+      "statusLabel": "In build — three steps merged, no camera on it yet",
+      "revisions": [
+        {
+          "code": "ING.1",
+          "label": "Stock MediaMTX measured and proven, its API client, and the design <em>(DAN-638)<\/em>"
+        },
+        {
+          "code": "ING.2",
+          "label": "The streaming host’s agent, its image and the finished stack <em>(DAN-640)<\/em>"
+        },
+        {
+          "code": "ING.3",
+          "label": "Tables, sealed secrets, and one place that says where a camera streams <em>(DAN-642)<\/em>"
+        },
+        {
+          "code": "ING.4",
+          "label": "Run the stack on its host and move cameras off Restreamer",
+          "statusLabel": "Not started"
+        }
+      ]
     },
     {
       "code": "INT",
@@ -682,9 +838,9 @@
     }
   ],
   "buildPackagesTitle": "Phases",
-  "tableNote": "Order is the filing order agreed on 2026-12-03; the Authentik move was slotted after P1 on 2026-12-04. P1 comes first so everything after it is built API-first. The only size estimate so far is for P1: 6 to 9 weeks, plus 2 to 3 for webhooks and the AI endpoint. That figure comes from the API audit and is an estimate, not a measurement. No other phase has been sized. Still to do inside P1: switch the old unversioned routes off once the log shows nothing still calls them. Stream playback, stills and uploads keep their current addresses on purpose.",
+  "tableNote": "Order is the filing order agreed on 2026-12-03; the Authentik move was slotted after P1 on 2026-12-04. P1 comes first so everything after it is built API-first. The only size estimate so far is for P1: 6 to 9 weeks, plus 2 to 3 for webhooks and the AI endpoint. That figure comes from the API audit and is an estimate, not a measurement. No other phase has been sized. Still to do inside P1: switch the old unversioned routes off once the log shows nothing still calls them. Stream playback, stills and uploads keep their current addresses on purpose. On 2026-12-24 the weather map (MAP) was added as a track of its own, since it grew well past what P3 described, and the streaming service (ING) moved from parked to in build.",
   "buildLog": {
-    "title": "Build log — to 2026-12-13",
+    "title": "Build log — to 2026-12-24",
     "rows": [
       {
         "pr": "#111",
@@ -895,9 +1051,129 @@
         "pr": "#165",
         "step": "P3.1–5",
         "what": "Weather recording, site conditions for members, conditions on photos, weather days, gap fill; public visibility figure corrected"
+      },
+      {
+        "pr": "#164, #185",
+        "step": "—",
+        "what": "Error reports from the API and the website to GlitchTip, tagged with the release; CI runs for both web apps"
+      },
+      {
+        "pr": "#168, #170",
+        "step": "—",
+        "what": "Posters keep a last good copy when a camera’s still fails; a failed outside still is recovered from its stream"
+      },
+      {
+        "pr": "#169, #177",
+        "step": "—",
+        "what": "Admin console rebuilt as a full-width workspace: Ops tab, grouped sidebar, visual lists"
+      },
+      {
+        "pr": "#171–#174, #179–#182, #184",
+        "step": "—",
+        "what": "Public site redesign: live wall and US camera map on the home page, /pricing in place of /construction, new viewing pages, customer dashboard shell, new shield logo and watermark"
+      },
+      {
+        "pr": "#175, #183",
+        "step": "—",
+        "what": "Analytics moved from PostHog to self-hosted Umami, sent through the site’s own address; Analytics tab in the admin console"
+      },
+      {
+        "pr": "#167, #176, #178, #186",
+        "step": "—",
+        "what": "Fixes: recorded video shown as coming soon, snapshot viewer crash, missing fullscreen support, “Planned” on the locations pages"
+      },
+      {
+        "pr": "#188",
+        "step": "P4.1",
+        "what": "Archive timeline with day stepping on the member camera page"
+      },
+      {
+        "pr": "#187",
+        "step": "P4.4",
+        "what": "Date, time and weather printed on downloaded photos"
+      },
+      {
+        "pr": "#189",
+        "step": "P4",
+        "what": "Smooth scrubbing, stamped public downloads, one lightbox for both archive pages"
+      },
+      {
+        "pr": "#190, #191",
+        "step": "—",
+        "what": "Find my location and address lookup, API first; Google place IDs kept and their coordinates refreshed"
+      },
+      {
+        "pr": "#193",
+        "step": "P5.1",
+        "what": "Mail over JMAP, emailed invitations and member names, shipped switched off"
+      },
+      {
+        "pr": "#194",
+        "step": "—",
+        "what": "Dashboard opens on the account that has cameras; company admins rename their company"
+      },
+      {
+        "pr": "#198",
+        "step": "—",
+        "what": "A valid phone number is required on the public forms"
+      },
+      {
+        "pr": "#192",
+        "step": "ING.1",
+        "what": "Stock MediaMTX proven, its API client, the streaming service designed"
+      },
+      {
+        "pr": "#195",
+        "step": "ING.2",
+        "what": "The streaming host’s agent, its image and the stack"
+      },
+      {
+        "pr": "#196",
+        "step": "ING.3",
+        "what": "Streaming tables, sealed secrets, one place that says where a camera streams"
+      },
+      {
+        "pr": "#197",
+        "step": "MAP.1",
+        "what": "NOAA weather radar on the member site page"
+      },
+      {
+        "pr": "#199",
+        "step": "MAP.2",
+        "what": "Radar on a real map: the weather service, a self-hosted dark base map, pan and zoom"
+      },
+      {
+        "pr": "#200",
+        "step": "MAP",
+        "what": "Trial of one decoder for NOAA’s radar, wind and wave files"
+      },
+      {
+        "pr": "#201",
+        "step": "MAP.3",
+        "what": "Passes for the weather service"
+      },
+      {
+        "pr": "#202–#204",
+        "step": "MAP.4",
+        "what": "Wind on the site map: hourly feed, colour layer, flowing particles, shown first"
+      },
+      {
+        "pr": "#205, #206",
+        "step": "MAP.5",
+        "what": "Swell on the map; clear map lines over wind and swell"
+      },
+      {
+        "pr": "#207",
+        "step": "MAP.6",
+        "what": "NOAA buoys on the weather map"
+      },
+      {
+        "pr": "#208",
+        "step": "ADS.3",
+        "what": "Horizontal ad slot at every width; hidden slots ask for no ad"
       }
     ],
-    "note": "Everything in this log is deployed (checked 2026-12-14: the live spec lists 138 operations; public pages, a camera page, its archive, a stream link and a poster all load; calls without a credential are refused; old routes answer with a deprecation mark). Sign-in through Authentik and staff access to the admin console were confirmed by the owner on 2026-12-13. Not yet tried for real: staying signed in past an hour, sign-out, sign-up as a normal user, the invite flow, the signed-in screens (dashboard, Overwatch, admin console) on the new calls, a webhook delivered to a customer's receiver, the connector used from an AI client, and camera writes against the real streaming server."
+    "note": "Checked 2026-12-24: the live spec lists 153 operations, the public site loads, the weather service reports its map, wind, swell and buoys ready, and a Google ad was seen in the right rail. Not running anywhere yet: the streaming stack. Built and switched off: mail and card payment. #208 is merged and waits for the next deploy of the website. The rest of what merged after 2026-12-14 was not checked one by one. Sign-in through Authentik and staff access to the admin console were confirmed by the owner on 2026-12-13. Not yet tried for real: staying signed in past an hour, sign-out, sign-up as a normal user, the invite flow, the signed-in screens (dashboard, Overwatch, admin console) on the new calls, a webhook delivered to a customer's receiver, the connector used from an AI client, and camera writes against the real streaming server."
   },
   "addons": {
     "title": "Parked (filed, not scheduled)",
@@ -906,7 +1182,7 @@
         "html": "<strong style=\"color:var(--addon)\">SSO<\/strong> — waits for the move from Logto to Authentik (now scheduled after P1). Stored user ids are Logto ids, so that move also needs an id mapping."
       },
       {
-        "html": "<strong style=\"color:var(--addon)\">ING · Direct ingest<\/strong> — cameras straight to NationCam, replacing Restreamer. command.nationcam.com stays the admin-only control tool."
+        "html": "<strong style=\"color:var(--addon)\">ING · Our own streaming service<\/strong> — no longer parked. It is being built on stock MediaMTX in place of Restreamer; three steps are merged and nothing uses it yet, so every camera is still on Restreamer. command.nationcam.com stays the admin-only control tool."
       },
       {
         "html": "<strong style=\"color:var(--addon)\">INT · Procore and Autodesk<\/strong> — easier now that the P1 API and webhooks exist."
@@ -956,7 +1232,7 @@
         "label": "P9 Security"
       }
     ],
-    "note": "The Authentik move sits after P1 and must land before P5. Onboarding and billing (DAN-627, filed 2026-12-13) follows P2 because payment needs plans to exist and sign-up touches the login system; its welcome and receipt emails wait for P5. P9 builds on P8 (camera events travel through ncstreamer and command) and on knowing which monitoring software DSI uses. Alerts in P5 need the weather data from P3. The AdSense readiness review (DAN-628, filed 2026-12-13) depends on no other phase and is not on the line above: ads.txt, the site tag and the policy pages are already live; consent for European visitors and approval in the AdSense console are the open items."
+    "note": "The Authentik move sits after P1 and must land before P5. Onboarding and billing (DAN-627, filed 2026-12-13) follows P2 because payment needs plans to exist and sign-up touches the login system; its welcome and receipt emails wait for P5. P9 builds on P8 (camera events travel through ncstreamer and command) and on knowing which monitoring software DSI uses. Alerts in P5 need the weather data from P3. AdSense depends on no other phase and is not on the line above: the site was approved on 2026-12-24 and three units are live; a consent message for European visitors is the open item. The weather map and the streaming service are not on the line either: the map grew out of P3, and the streaming service was pulled forward from the parked list."
   },
   "followUps": {
     "title": "Open follow-ups",
@@ -970,10 +1246,17 @@
       "Webhooks fire only for changes made through /api/v1; changes made in the web app start firing them once it moves onto v1.",
       "The account limit of 10 cameras also applies to API tokens; decide whether Overwatch plans raise it.",
       "First camera added by token after deploy is the first run of the write operations against the real streaming server.",
-      "#113 (dewarp profiles as data) conflicts with main and needs the newer calibration and colour-matching settings.",
+      "#113 (dewarp profiles as data) conflicts with main in 13 files and predates /api/v1; landing it is DAN-666.",
       "Dewarp calibration and colour matching have not been checked on the live production stream.",
       "Check whether Logto allows open sign-up.",
-      "Owner to answer: which monitoring software DSI uses; whether any customer was sold video or photo-a-minute plans."
+      "Owner to answer: which monitoring software DSI uses; whether any customer was sold video or photo-a-minute plans.",
+      "Archive viewing: the same-time lock (DAN-590) and compare (DAN-591) are the next steps of P4.",
+      "Mail sends nothing until the Stalwart mailbox, its key and the sender address are set on the API.",
+      "Streaming: the stack has to run on its own host before any camera moves to it.",
+      "Ads: a House ad also shows on state road-camera pages, so check that each road agency’s terms allow advertising beside its feed. There is no consent message for European and UK visitors in the site’s code.",
+      "The privacy page still names PostHog; analytics moved to Umami on 2026-12-15.",
+      "Traffic figures now sit on a RelentNet server shared with other sites, and the route that carries them (/_rn) is set up outside this repository.",
+      "The copy of this roadmap at command.nationcam.com/roadmap is published from another repository and is not updated by a change here."
     ]
   },
   "palette": {
