@@ -987,6 +987,17 @@ export async function createAd(
   )
 }
 
+/** Puts an ad away (never shown, counts kept) or brings it back. */
+export async function setAdArchived(
+  id: number,
+  archived: boolean,
+  token?: string | null,
+): Promise<Ad> {
+  return toAd(
+    await v1<V1StaffAd>('PATCH', `/staff/ads/${id}`, token, { archived }),
+  )
+}
+
 export async function updateAd(
   id: number,
   input: AdInput,

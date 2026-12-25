@@ -892,6 +892,7 @@ export function toAd(a: V1StaffAd): Ad {
     video_url: a.video_url,
     html_code: a.html_code,
     adsense_slot: a.adsense_slot ?? '',
+    archived_at: a.archived_at ?? null,
     click_url: a.click_url,
     placement: placement(a.placement),
     weight: a.weight,

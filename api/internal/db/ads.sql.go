@@ -17,7 +17,7 @@ INSERT INTO ads (name, type, video_url, html_code, placement, click_url, weight,
                  starts_at, ends_at, enabled, is_override,
                  state_id, sublocation_id, video_id, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override
+RETURNING ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override, archived_at
 `
 
 type CreateAdParams struct {
@@ -76,6 +76,7 @@ func (q *Queries) CreateAd(ctx context.Context, arg CreateAdParams) (Ad, error) 
 		&i.HtmlCode,
 		&i.Placement,
 		&i.IsOverride,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -90,7 +91,7 @@ func (q *Queries) DeleteAd(ctx context.Context, adID int32) error {
 }
 
 const getAd = `-- name: GetAd :one
-SELECT ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override FROM ads WHERE ad_id = $1
+SELECT ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override, archived_at FROM ads WHERE ad_id = $1
 `
 
 func (q *Queries) GetAd(ctx context.Context, adID int32) (Ad, error) {
@@ -115,6 +116,7 @@ func (q *Queries) GetAd(ctx context.Context, adID int32) (Ad, error) {
 		&i.HtmlCode,
 		&i.Placement,
 		&i.IsOverride,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -123,7 +125,7 @@ const listAds = `-- name: ListAds :many
 SELECT a.ad_id, a.name, a.type, a.video_url, a.html_code, a.placement, a.click_url,
        a.weight, a.starts_at, a.ends_at, a.enabled, a.is_override,
        a.state_id, a.sublocation_id, a.video_id, a.created_by,
-       a.created_at, a.updated_at,
+       a.created_at, a.updated_at, a.archived_at,
        COALESCE(st.name, '') AS state_name,
        COALESCE(sub.name, '') AS sublocation_name,
        COALESCE(v.title, '') AS video_title,
@@ -157,6 +159,7 @@ type ListAdsRow struct {
 	CreatedBy       string             `json:"created_by"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
+	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
 	StateName       string             `json:"state_name"`
 	SublocationName string             `json:"sublocation_name"`
 	VideoTitle      string             `json:"video_title"`
@@ -194,6 +197,7 @@ func (q *Queries) ListAds(ctx context.Context) ([]ListAdsRow, error) {
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ArchivedAt,
 			&i.StateName,
 			&i.SublocationName,
 			&i.VideoTitle,
@@ -252,6 +256,7 @@ WITH ctx AS (
   FROM ads a, ctx
   WHERE a.type = $4
     AND a.enabled
+    AND a.archived_at IS NULL
     AND (a.starts_at IS NULL OR a.starts_at <= now())
     AND (a.ends_at IS NULL OR a.ends_at > now())
     AND ($5::text = '' OR a.placement = $5::text)
@@ -344,13 +349,30 @@ func (q *Queries) ResolveAds(ctx context.Context, arg ResolveAdsParams) ([]Resol
 	return items, nil
 }
 
+const setAdArchived = `-- name: SetAdArchived :exec
+UPDATE ads SET archived_at = CASE WHEN $1::bool THEN COALESCE(archived_at, now()) END
+WHERE ad_id = $2
+`
+
+type SetAdArchivedParams struct {
+	Archived bool  `json:"archived"`
+	AdID     int32 `json:"ad_id"`
+}
+
+// SetAdArchived puts an ad away or brings it back. Archiving twice keeps the
+// first time.
+func (q *Queries) SetAdArchived(ctx context.Context, arg SetAdArchivedParams) error {
+	_, err := q.db.Exec(ctx, setAdArchived, arg.Archived, arg.AdID)
+	return err
+}
+
 const updateAd = `-- name: UpdateAd :one
 UPDATE ads SET name = $2, type = $3, video_url = $4, html_code = $5, placement = $6,
                click_url = $7, weight = $8, starts_at = $9, ends_at = $10,
                enabled = $11, is_override = $12,
                state_id = $13, sublocation_id = $14, video_id = $15
 WHERE ad_id = $1
-RETURNING ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override
+RETURNING ad_id, name, video_url, click_url, weight, starts_at, ends_at, enabled, state_id, sublocation_id, video_id, created_by, created_at, updated_at, type, html_code, placement, is_override, archived_at
 `
 
 type UpdateAdParams struct {
@@ -409,6 +431,7 @@ func (q *Queries) UpdateAd(ctx context.Context, arg UpdateAdParams) (Ad, error) 
 		&i.HtmlCode,
 		&i.Placement,
 		&i.IsOverride,
+		&i.ArchivedAt,
 	)
 	return i, err
 }

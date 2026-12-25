@@ -1545,6 +1545,11 @@ then state, then global — and picks among that scope's ads by weight.
   the old CHECK (`left`, `right`, `mobile`) at boot, which fails while any ad
   row has `top` or `inline`. Delete those ads (or move them to another
   placement) before deploying an older image.
+- **Archiving.** An ad that has been shown cannot be deleted (its impression
+  rows bill advertisers; the delete answers 409). `ads.archived_at` puts it
+  away instead: `update-ad` takes `archived: true|false`, `ResolveAds` never
+  returns an archived ad, and the admin list keeps it under its Archived
+  filter only, with Restore. `enabled` is not changed by either.
 - **Google AdSense** fills the banner slots behind direct-sold ads. The publisher
   ID (`ca-pub-…`) lives in four places that must match: `AdSenseClient` in
   `api/internal/apiv1/adsense.go`, `ADSENSE_CLIENT` and the

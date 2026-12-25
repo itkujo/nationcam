@@ -162,6 +162,7 @@ type StaffAd struct {
 	StartsAt     *time.Time `json:"starts_at,omitempty" doc:"Absent: from now"`
 	EndsAt       *time.Time `json:"ends_at,omitempty" doc:"Absent: until switched off"`
 	Enabled      bool       `json:"enabled"`
+	ArchivedAt   *time.Time `json:"archived_at,omitempty" doc:"When it was archived. An archived ad is never shown, whatever enabled says"`
 	IsOverride   bool       `json:"is_override" doc:"A pre-roll that beats every other ad everywhere while it runs"`
 	StateID      *int32     `json:"state_id,omitempty" doc:"Sold for a state. At most one of the three ids is set; none means everywhere"`
 	LocationID   *int32     `json:"location_id,omitempty" doc:"Sold for a location"`
@@ -181,7 +182,7 @@ func staffAd(r db.ListAdsRow) StaffAd {
 		ID: r.AdID, Name: r.Name, Type: r.Type, VideoURL: r.VideoUrl, HTMLCode: r.HtmlCode, Placement: r.Placement,
 		AdSenseSlot: AdSenseSlotOf(r.HtmlCode),
 		ClickURL:    r.ClickUrl, Weight: r.Weight, StartsAt: timePtr(r.StartsAt), EndsAt: timePtr(r.EndsAt),
-		Enabled: r.Enabled, IsOverride: r.IsOverride,
+		Enabled: r.Enabled, ArchivedAt: timePtr(r.ArchivedAt), IsOverride: r.IsOverride,
 		StateID: r.StateID, LocationID: r.SublocationID, CameraID: r.VideoID,
 		StateName: r.StateName, LocationName: r.SublocationName, CameraName: r.VideoTitle,
 		Impressions: r.Impressions, Clicks: r.Clicks,
@@ -236,6 +237,7 @@ type updateAdInput struct {
 		StartsAt    optional[time.Time] `json:"starts_at,omitempty" doc:"null clears it"`
 		EndsAt      optional[time.Time] `json:"ends_at,omitempty" doc:"null clears it"`
 		Enabled     *bool               `json:"enabled,omitempty"`
+		Archived    *bool               `json:"archived,omitempty" doc:"true puts the ad away: it is never shown and keeps its counts. false brings it back as it was. The way to retire an ad that cannot be deleted"`
 		IsOverride  *bool               `json:"is_override,omitempty"`
 		StateID     optional[int32]     `json:"state_id,omitempty" doc:"null clears it. To move an ad from one scope to another, clear the old one in the same request"`
 		LocationID  optional[int32]     `json:"location_id,omitempty" doc:"null clears it"`
@@ -396,12 +398,17 @@ func registerContentAds(api huma.API, d Deps) {
 			case err != nil:
 				return nil, fail(ctx, http.StatusInternalServerError, "ad update failed", err)
 			}
+			if b.Archived != nil {
+				if err := store.SetAdArchived(ctx, db.SetAdArchivedParams{AdID: in.AdID, Archived: *b.Archived}); err != nil {
+					return nil, fail(ctx, http.StatusInternalServerError, "ad archive failed", err)
+				}
+			}
 			d.contentChanged(ctx, FamilyAds)
 			return one(ctx, in.AdID)
 		})
 
 	del := contentOp("delete-ad", http.MethodDelete, "/staff/ads/{ad_id}", "Delete an ad",
-		"Removes an ad that has never been shown. One with recorded impressions or clicks answers 409: those rows are billing records, so switch the ad off (`enabled: false`) instead.")
+		"Removes an ad that has never been shown. One with recorded impressions or clicks answers 409: those rows are billing records, so archive the ad (`archived: true` on update-ad) instead.")
 	del.DefaultStatus = http.StatusNoContent
 	huma.Register(api, del, func(ctx context.Context, in *adPath) (*struct{}, error) {
 		if _, err := find(ctx, in.AdID); err != nil {
@@ -409,7 +416,7 @@ func registerContentAds(api huma.API, d Deps) {
 		}
 		err := store.DeleteAd(ctx, in.AdID)
 		if isForeignKeyViolation(err) {
-			return nil, fail(ctx, http.StatusConflict, "this ad has recorded impressions and cannot be deleted; switch it off instead")
+			return nil, fail(ctx, http.StatusConflict, "this ad has recorded impressions and cannot be deleted; archive it instead")
 		}
 		if err != nil {
 			return nil, fail(ctx, http.StatusInternalServerError, "ad delete failed", err)

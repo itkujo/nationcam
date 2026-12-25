@@ -528,6 +528,9 @@ export interface Ad {
   starts_at: string | null
   ends_at: string | null
   enabled: boolean
+  /** When it was archived; null for an ad in use. An archived ad is never
+   *  shown, whatever `enabled` says. */
+  archived_at: string | null
   is_override: boolean
   state_id: number | null
   sublocation_id: number | null

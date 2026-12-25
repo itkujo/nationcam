@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpRight,
   Check,
   Code,
@@ -48,7 +50,7 @@ import {
   toLocalInput,
   useAutoHide,
 } from '@/components/dashboardUi'
-import { createAd, deleteAd, updateAd } from '@/lib/api'
+import { createAd, deleteAd, setAdArchived, updateAd } from '@/lib/api'
 import {
   AD_PLACEMENTS,
   adPlacementSpec,
@@ -360,11 +362,34 @@ export default function AdsPanel({
       await deleteAd(confirmDelete.id, token)
       setConfirmDelete(null)
       onSuccess()
-    } catch {
-      setMsg({ text: 'Failed to delete ad.', ok: false })
+    } catch (err) {
+      // The API says why: an ad that has been shown is kept, and archived.
+      setMsg({
+        text: err instanceof Error ? err.message : 'Failed to delete ad.',
+        ok: false,
+      })
       setConfirmDelete(null)
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const handleArchive = async (ad: Ad, archived: boolean) => {
+    try {
+      const token = await getToken()
+      await setAdArchived(ad.ad_id, archived, token)
+      setMsg({
+        text: archived
+          ? `Archived "${ad.name}". It is no longer shown; find it under Archived.`
+          : `Restored "${ad.name}".`,
+        ok: true,
+      })
+      onSuccess()
+    } catch (err) {
+      setMsg({
+        text: err instanceof Error ? err.message : 'Could not change the ad.',
+        ok: false,
+      })
     }
   }
 
@@ -472,6 +497,7 @@ export default function AdsPanel({
                   copied={copiedId === a.ad_id}
                   onCopyReport={() => void copyReport(a)}
                   onEdit={() => setEditing(a)}
+                  onArchive={(archived) => void handleArchive(a, archived)}
                   onDelete={() =>
                     setConfirmDelete({ id: a.ad_id, name: a.name })
                   }
@@ -807,6 +833,7 @@ const AD_STATE: Record<AdState, { label: string; live: boolean }> = {
   scheduled: { label: 'Scheduled', live: false },
   ended: { label: 'Ended', live: false },
   paused: { label: 'Paused', live: false },
+  archived: { label: 'Archived', live: false },
 }
 
 function AdStat({ label, value }: { label: string; value: string }) {
@@ -827,6 +854,7 @@ function AdRow({
   copied,
   onCopyReport,
   onEdit,
+  onArchive,
   onDelete,
 }: {
   ad: Ad
@@ -835,6 +863,7 @@ function AdRow({
   copied: boolean
   onCopyReport: () => void
   onEdit: () => void
+  onArchive: (archived: boolean) => void
   onDelete: () => void
 }) {
   const isBanner = ad.type === 'banner_html'
@@ -958,6 +987,19 @@ function AdRow({
               {copied ? 'Copied' : 'Copy report'}
             </button>
             <ActionBtn icon={Pencil} onClick={onEdit} label="Edit" />
+            {ad.archived_at ? (
+              <ActionBtn
+                icon={ArchiveRestore}
+                onClick={() => onArchive(false)}
+                label="Restore"
+              />
+            ) : (
+              <ActionBtn
+                icon={Archive}
+                onClick={() => onArchive(true)}
+                label="Archive"
+              />
+            )}
             <ActionBtn
               icon={Trash2}
               onClick={onDelete}
