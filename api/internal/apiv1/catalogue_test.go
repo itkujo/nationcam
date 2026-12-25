@@ -972,7 +972,7 @@ func TestCatalogueAudioAndAds(t *testing.T) {
 	if last.Type != "banner_html" || last.Placement != "left" || last.CameraID != nil || last.LocationID == nil || *last.LocationID != 1 || last.StateID != nil {
 		t.Errorf("banner query = %+v", last)
 	}
-	rig.get(t, "/ads/banner?placement=top", 422)
+	rig.get(t, "/ads/banner?placement=sideways", 422)
 
 	// One impression, one row.
 	rec := call(t, rig.h, http.MethodPost, "/v1/catalogue/ads/4/impression?camera_id=1", site(), nil)

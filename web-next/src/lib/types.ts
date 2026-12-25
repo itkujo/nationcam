@@ -505,7 +505,8 @@ export interface UpdateVideoInput extends Partial<Editorial> {
 /* ──── Ads ──── */
 
 export type AdType = 'preroll_video' | 'banner_html'
-export type AdPlacement = 'left' | 'right' | 'mobile'
+/** The banner slots; `lib/adPlacements.ts` describes each. */
+export type AdPlacement = 'left' | 'right' | 'top' | 'inline' | 'mobile'
 
 /**
  * An ad row as returned by `GET /api/ads`. Scope is whichever of
@@ -519,6 +520,8 @@ export interface Ad {
   type: AdType
   video_url: string
   html_code: string
+  /** The AdSense ad unit id when the banner is a Google ad; '' for our own. */
+  adsense_slot: string
   click_url: string
   placement: AdPlacement | ''
   weight: number
@@ -559,6 +562,8 @@ export interface AdInput {
   type: AdType
   video_url: string
   html_code: string
+  /** A Google ad: the API writes `html_code` for the placement itself. */
+  adsense_slot?: string
   click_url: string
   placement: AdPlacement | ''
   weight: number

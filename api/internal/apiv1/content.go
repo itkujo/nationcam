@@ -155,7 +155,8 @@ type StaffAd struct {
 	Type         string     `json:"type" enum:"preroll_video,banner_html"`
 	VideoURL     string     `json:"video_url" doc:"The video, for a pre-roll; empty for a banner"`
 	HTMLCode     string     `json:"html_code" doc:"The creative, for a banner; empty for a pre-roll"`
-	Placement    string     `json:"placement" doc:"left, right or mobile for a banner; empty for a pre-roll"`
+	Placement    string     `json:"placement" doc:"left, right, top, inline or mobile for a banner; empty for a pre-roll"`
+	AdSenseSlot  string     `json:"adsense_slot,omitempty" doc:"The AdSense ad unit id, when the banner is a Google ad; absent for our own HTML"`
 	ClickURL     string     `json:"click_url" doc:"Where a click goes; may be empty"`
 	Weight       int32      `json:"weight" doc:"Its share of the draw among the ads sold for the same page"`
 	StartsAt     *time.Time `json:"starts_at,omitempty" doc:"Absent: from now"`
@@ -178,7 +179,8 @@ type StaffAd struct {
 func staffAd(r db.ListAdsRow) StaffAd {
 	return StaffAd{
 		ID: r.AdID, Name: r.Name, Type: r.Type, VideoURL: r.VideoUrl, HTMLCode: r.HtmlCode, Placement: r.Placement,
-		ClickURL: r.ClickUrl, Weight: r.Weight, StartsAt: timePtr(r.StartsAt), EndsAt: timePtr(r.EndsAt),
+		AdSenseSlot: AdSenseSlotOf(r.HtmlCode),
+		ClickURL:    r.ClickUrl, Weight: r.Weight, StartsAt: timePtr(r.StartsAt), EndsAt: timePtr(r.EndsAt),
 		Enabled: r.Enabled, IsOverride: r.IsOverride,
 		StateID: r.StateID, LocationID: r.SublocationID, CameraID: r.VideoID,
 		StateName: r.StateName, LocationName: r.SublocationName, CameraName: r.VideoTitle,
@@ -202,40 +204,42 @@ type adPath struct {
 
 type createAdInput struct {
 	Body struct {
-		Name       string     `json:"name" minLength:"1" maxLength:"200"`
-		Type       string     `json:"type,omitempty" enum:"preroll_video,banner_html" doc:"preroll_video when left out"`
-		VideoURL   string     `json:"video_url,omitempty" maxLength:"2000" doc:"Required for a pre-roll: an http(s) address"`
-		HTMLCode   string     `json:"html_code,omitempty" maxLength:"20000" doc:"Required for a banner"`
-		Placement  string     `json:"placement,omitempty" enum:"left,right,mobile" doc:"Required for a banner"`
-		ClickURL   string     `json:"click_url,omitempty" maxLength:"2000" doc:"An http(s) address"`
-		Weight     int32      `json:"weight,omitempty" minimum:"1" doc:"1 when left out"`
-		StartsAt   *time.Time `json:"starts_at,omitempty"`
-		EndsAt     *time.Time `json:"ends_at,omitempty" doc:"Must be after starts_at"`
-		Enabled    *bool      `json:"enabled,omitempty" doc:"true when left out"`
-		IsOverride *bool      `json:"is_override,omitempty"`
-		StateID    *int32     `json:"state_id,omitempty" minimum:"1" doc:"Give at most one of state_id, location_id, camera_id; none sells it everywhere"`
-		LocationID *int32     `json:"location_id,omitempty" minimum:"1"`
-		CameraID   *int32     `json:"camera_id,omitempty" minimum:"1"`
+		Name        string     `json:"name" minLength:"1" maxLength:"200"`
+		Type        string     `json:"type,omitempty" enum:"preroll_video,banner_html" doc:"preroll_video when left out"`
+		VideoURL    string     `json:"video_url,omitempty" maxLength:"2000" doc:"Required for a pre-roll: an http(s) address"`
+		HTMLCode    string     `json:"html_code,omitempty" maxLength:"20000" doc:"Required for a banner"`
+		Placement   string     `json:"placement,omitempty" enum:"left,right,top,inline,mobile" doc:"Required for a banner"`
+		AdSenseSlot string     `json:"adsense_slot,omitempty" pattern:"^[0-9]{6,20}$" doc:"For a Google ad: the AdSense ad unit id. The API then writes html_code itself, with the format the placement needs, and drops click_url (Google handles its own clicks). Give this or html_code, not both"`
+		ClickURL    string     `json:"click_url,omitempty" maxLength:"2000" doc:"An http(s) address"`
+		Weight      int32      `json:"weight,omitempty" minimum:"1" doc:"1 when left out"`
+		StartsAt    *time.Time `json:"starts_at,omitempty"`
+		EndsAt      *time.Time `json:"ends_at,omitempty" doc:"Must be after starts_at"`
+		Enabled     *bool      `json:"enabled,omitempty" doc:"true when left out"`
+		IsOverride  *bool      `json:"is_override,omitempty"`
+		StateID     *int32     `json:"state_id,omitempty" minimum:"1" doc:"Give at most one of state_id, location_id, camera_id; none sells it everywhere"`
+		LocationID  *int32     `json:"location_id,omitempty" minimum:"1"`
+		CameraID    *int32     `json:"camera_id,omitempty" minimum:"1"`
 	}
 }
 
 type updateAdInput struct {
 	AdID int32 `path:"ad_id" minimum:"1" doc:"The ad"`
 	Body struct {
-		Name       *string             `json:"name,omitempty" minLength:"1" maxLength:"200"`
-		Type       *string             `json:"type,omitempty" enum:"preroll_video,banner_html" doc:"Changing it clears the fields of the other type"`
-		VideoURL   *string             `json:"video_url,omitempty" maxLength:"2000"`
-		HTMLCode   *string             `json:"html_code,omitempty" maxLength:"20000"`
-		Placement  *string             `json:"placement,omitempty" enum:"left,right,mobile"`
-		ClickURL   *string             `json:"click_url,omitempty" maxLength:"2000" doc:"An empty string clears it"`
-		Weight     *int32              `json:"weight,omitempty" minimum:"1"`
-		StartsAt   optional[time.Time] `json:"starts_at,omitempty" doc:"null clears it"`
-		EndsAt     optional[time.Time] `json:"ends_at,omitempty" doc:"null clears it"`
-		Enabled    *bool               `json:"enabled,omitempty"`
-		IsOverride *bool               `json:"is_override,omitempty"`
-		StateID    optional[int32]     `json:"state_id,omitempty" doc:"null clears it. To move an ad from one scope to another, clear the old one in the same request"`
-		LocationID optional[int32]     `json:"location_id,omitempty" doc:"null clears it"`
-		CameraID   optional[int32]     `json:"camera_id,omitempty" doc:"null clears it"`
+		Name        *string             `json:"name,omitempty" minLength:"1" maxLength:"200"`
+		Type        *string             `json:"type,omitempty" enum:"preroll_video,banner_html" doc:"Changing it clears the fields of the other type"`
+		VideoURL    *string             `json:"video_url,omitempty" maxLength:"2000"`
+		HTMLCode    *string             `json:"html_code,omitempty" maxLength:"20000"`
+		Placement   *string             `json:"placement,omitempty" enum:"left,right,top,inline,mobile" doc:"Moving a Google ad to another placement rewrites its html_code for that placement"`
+		AdSenseSlot *string             `json:"adsense_slot,omitempty" pattern:"^([0-9]{6,20})?$" doc:"For a Google ad: the AdSense ad unit id; the API writes html_code. Not together with html_code"`
+		ClickURL    *string             `json:"click_url,omitempty" maxLength:"2000" doc:"An empty string clears it"`
+		Weight      *int32              `json:"weight,omitempty" minimum:"1"`
+		StartsAt    optional[time.Time] `json:"starts_at,omitempty" doc:"null clears it"`
+		EndsAt      optional[time.Time] `json:"ends_at,omitempty" doc:"null clears it"`
+		Enabled     *bool               `json:"enabled,omitempty"`
+		IsOverride  *bool               `json:"is_override,omitempty"`
+		StateID     optional[int32]     `json:"state_id,omitempty" doc:"null clears it. To move an ad from one scope to another, clear the old one in the same request"`
+		LocationID  optional[int32]     `json:"location_id,omitempty" doc:"null clears it"`
+		CameraID    optional[int32]     `json:"camera_id,omitempty" doc:"null clears it"`
 	}
 }
 
@@ -293,7 +297,7 @@ func registerContentAds(api huma.API, d Deps) {
 		})
 
 	create := contentOp("create-ad", http.MethodPost, "/staff/ads", "Create an ad",
-		"A pre-roll video needs `video_url`; a banner needs `html_code` and a `placement`. Fields of the other type are dropped. "+
+		"A pre-roll video needs `video_url`; a banner needs a `placement` and either `html_code` (our own creative) or `adsense_slot` (a Google ad, whose code the API writes). Fields of the other type are dropped. "+
 			"Which of state_id, location_id and camera_id is set is where the ad is sold; none sells it everywhere. The public ad picks see it within a minute.")
 	create.DefaultStatus = http.StatusCreated
 	huma.Register(api, create, func(ctx context.Context, in *createAdInput) (*staffAdOutput, error) {
@@ -304,6 +308,14 @@ func registerContentAds(api huma.API, d Deps) {
 			Enabled: b.Enabled == nil || *b.Enabled, IsOverride: b.IsOverride != nil && *b.IsOverride,
 			StateID: b.StateID, SublocationID: b.LocationID, VideoID: b.CameraID,
 			CreatedBy: caller(ctx).UserID,
+		}
+		if b.AdSenseSlot != "" {
+			if b.HTMLCode != "" {
+				return nil, invalid(ctx, "body.adsense_slot", "give adsense_slot or html_code, not both")
+			}
+			if err := googleAd(ctx, &p, b.AdSenseSlot); err != nil {
+				return nil, err
+			}
 		}
 		if err := check(ctx, &p); err != nil {
 			return nil, err
@@ -350,6 +362,23 @@ func registerContentAds(api huma.API, d Deps) {
 			}
 			if b.IsOverride != nil {
 				p.IsOverride = *b.IsOverride
+			}
+			// A Google ad's code is written for its placement, so it is
+			// written again when the unit or the placement changes.
+			slot := ""
+			switch {
+			case b.AdSenseSlot != nil && *b.AdSenseSlot != "":
+				if b.HTMLCode != nil && *b.HTMLCode != "" {
+					return nil, invalid(ctx, "body.adsense_slot", "give adsense_slot or html_code, not both")
+				}
+				slot = *b.AdSenseSlot
+			case b.HTMLCode == nil && b.Placement != nil && *b.Placement != cur.Placement:
+				slot = AdSenseSlotOf(cur.HtmlCode)
+			}
+			if slot != "" {
+				if err := googleAd(ctx, &p, slot); err != nil {
+					return nil, err
+				}
 			}
 			if err := check(ctx, &p); err != nil {
 				return nil, err
@@ -1119,4 +1148,19 @@ func registerContent(api huma.API, d Deps) {
 	registerContentAudio(api, d)
 	registerContentSubmissions(api, d)
 	registerContentStreams(api, d)
+}
+
+// googleAd makes the row a Google ad: a banner whose creative is the AdSense
+// unit for its placement. Google records and routes its own clicks, so the row
+// keeps no click address.
+func googleAd(ctx context.Context, p *db.CreateAdParams, slot string) error {
+	if p.Type != "banner_html" {
+		return invalid(ctx, "body.adsense_slot", "a Google ad is a banner: set type to banner_html")
+	}
+	if !ValidAdPlacement(p.Placement) {
+		return invalid(ctx, "body.placement", "a Google ad needs a placement: left, right, top, inline or mobile")
+	}
+	p.HtmlCode = AdSenseUnit(slot, p.Placement)
+	p.ClickUrl = ""
+	return nil
 }

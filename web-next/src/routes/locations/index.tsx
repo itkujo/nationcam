@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { MapCameraItem } from '@/lib/usMap'
 import type { Video } from '@/lib/types'
+import { inlineAdAfter } from '@/lib/adPlacements'
+import BannerSlot, { IN_PAGE_SLOT } from '@/components/BannerSlot'
 import { fetchStates, fetchSublocationsByState, fetchVideos } from '@/lib/api'
 import { pageData } from '@/lib/v1/pageData'
 import { seo, streamPoster } from '@/lib/seo'
@@ -372,65 +374,75 @@ function LocationsPage() {
               )}
             </div>
 
-            {groups.map(({ state, videos: stateVideos }) => (
-              <div key={state.state_id} className="mb-10 last:mb-0">
-                <SectionTitle
-                  title={
-                    <Link
-                      to="/locations/$slug"
-                      params={{ slug: state.slug }}
-                      className="group inline-flex items-center gap-1.5 text-text no-underline transition-colors hover:text-accent-ink"
-                    >
-                      {state.name}
-                      <ArrowRight
-                        size={16}
-                        aria-hidden="true"
-                        className="text-subtext1 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-ink"
-                      />
-                    </Link>
-                  }
-                  aside={
-                    <span className="num">
-                      {plural(stateVideos.length, 'camera')}
-                    </span>
-                  }
-                />
-                <CameraGrid dense>
-                  {stateVideos.map((v) => {
-                    const sublocationSlug = v.sublocation_id
-                      ? sublocationSlugs[v.sublocation_id]
-                      : undefined
-                    return (
-                      <PosterTile
-                        key={v.video_id}
-                        as="h3"
-                        title={v.title}
-                        meta={v.sublocation_name || undefined}
-                        poster={streamPoster(
-                          v.src,
-                          v.status === 'active',
-                          v.poster_url,
-                        )}
-                        live={v.status === 'active'}
-                        paused={v.status === 'paused'}
-                        tick={tick}
-                        link={
-                          sublocationSlug
-                            ? {
-                                to: '/locations/$slug/$sublocationSlug/$cameraSlug',
-                                params: {
-                                  slug: state.slug,
-                                  sublocationSlug,
-                                  cameraSlug: v.slug,
-                                },
-                              }
-                            : undefined
-                        }
-                      />
-                    )
-                  })}
-                </CameraGrid>
-              </div>
+            <BannerSlot placement="top" className={`mb-8 ${IN_PAGE_SLOT}`} />
+
+            {groups.map(({ state, videos: stateVideos }, i) => (
+              <Fragment key={state.state_id}>
+                <div className="mb-10 last:mb-0">
+                  <SectionTitle
+                    title={
+                      <Link
+                        to="/locations/$slug"
+                        params={{ slug: state.slug }}
+                        className="group inline-flex items-center gap-1.5 text-text no-underline transition-colors hover:text-accent-ink"
+                      >
+                        {state.name}
+                        <ArrowRight
+                          size={16}
+                          aria-hidden="true"
+                          className="text-subtext1 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-ink"
+                        />
+                      </Link>
+                    }
+                    aside={
+                      <span className="num">
+                        {plural(stateVideos.length, 'camera')}
+                      </span>
+                    }
+                  />
+                  <CameraGrid dense>
+                    {stateVideos.map((v) => {
+                      const sublocationSlug = v.sublocation_id
+                        ? sublocationSlugs[v.sublocation_id]
+                        : undefined
+                      return (
+                        <PosterTile
+                          key={v.video_id}
+                          as="h3"
+                          title={v.title}
+                          meta={v.sublocation_name || undefined}
+                          poster={streamPoster(
+                            v.src,
+                            v.status === 'active',
+                            v.poster_url,
+                          )}
+                          live={v.status === 'active'}
+                          paused={v.status === 'paused'}
+                          tick={tick}
+                          link={
+                            sublocationSlug
+                              ? {
+                                  to: '/locations/$slug/$sublocationSlug/$cameraSlug',
+                                  params: {
+                                    slug: state.slug,
+                                    sublocationSlug,
+                                    cameraSlug: v.slug,
+                                  },
+                                }
+                              : undefined
+                          }
+                        />
+                      )
+                    })}
+                  </CameraGrid>
+                </div>
+                {inlineAdAfter(i, groups.length) && (
+                  <BannerSlot
+                    placement="inline"
+                    className={`mb-10 ${IN_PAGE_SLOT}`}
+                  />
+                )}
+              </Fragment>
             ))}
 
             {groups.length === 0 && (

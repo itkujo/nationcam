@@ -1520,8 +1520,34 @@ then state, then global — and picks among that scope's ads by weight.
 - **Impressions and clicks** are written straight to Postgres, one row per event.
   They bill advertisers, so they never use the approximate Redis-buffered counter
   that backs `videos.view_count`.
+- **Banner placements** (2026-12): `left`, `right` (160x600 gutters, 1280px
+  and wider), `top` (under the first thing on a page), `inline` (between
+  sections further down) and `mobile` (above the footer at every width; the
+  name is the one it was first stored under). The list is `AdPlacements` in
+  `apiv1/adsense.go`; the CHECK in `schema.sql`, the three `enum` tags and
+  `AD_PLACEMENTS` in `web-next/src/lib/adPlacements.ts` (which also holds the
+  sizes the admin form shows) must match it, and tests hold the Go and web
+  lists together. `left`, `right` and `mobile` are placed by `__root.tsx`;
+  `top` and `inline` by the pages themselves (`routes/index.tsx`,
+  `routes/locations/index.tsx`, `routes/locations/$slug.index.tsx`,
+  `SublocationPage.tsx`). A slot with no ad sold renders nothing.
+- **A banner is a Google ad or our own HTML.** For a Google ad the admin form
+  sends `adsense_slot` (the AdSense ad unit id) and the API writes `html_code`
+  itself: `AdSenseUnit(slot, placement)` is the one place that decides what
+  each placement asks Google for (fixed 160x600 in the gutters, a horizontal
+  strip that is never full-bleed for `top`/`inline`, Google's choice above the
+  footer), with no script in it. Moving a Google ad to another placement
+  rewrites its code. `adsense_slot` on a staff ad is read back out of the
+  stored code, so there is no column for it. Our own HTML is stored as typed.
+  To put our own ad over Google's in a slot, add it with the same placement
+  and a narrower scope or a higher weight.
+- **Rolling back past the two new placements**: the previous image re-asserts
+  the old CHECK (`left`, `right`, `mobile`) at boot, which fails while any ad
+  row has `top` or `inline`. Delete those ads (or move them to another
+  placement) before deploying an older image.
 - **Google AdSense** fills the banner slots behind direct-sold ads. The publisher
-  ID (`ca-pub-…`) lives in three places that must match: `ADSENSE_CLIENT` and the
+  ID (`ca-pub-…`) lives in four places that must match: `AdSenseClient` in
+  `api/internal/apiv1/adsense.go`, `ADSENSE_CLIENT` and the
   `google-adsense-account` meta tag in `web-next/src/routes/__root.tsx`, and
   `web-next/public/ads.txt`, served at `/ads.txt`. The meta tag and ads.txt are
   what Google's site verification checks. The library itself is loaded by the

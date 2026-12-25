@@ -942,6 +942,42 @@ describe('content', () => {
     expect(create).toMatchObject({ location_id: 7 })
   })
 
+  it('sends a Google ad as its unit id, and our own as its creative', () => {
+    const banner = {
+      name: 'Top',
+      type: 'banner_html' as const,
+      video_url: '',
+      html_code: '<b>ours</b>',
+      click_url: 'https://ours.example',
+      placement: 'top' as const,
+      weight: 1,
+      starts_at: null,
+      ends_at: null,
+      enabled: true,
+      is_override: false,
+      state_id: null,
+      sublocation_id: null,
+      video_id: null,
+    }
+    const google = JSON.parse(
+      JSON.stringify(
+        adBody({ ...banner, html_code: '', adsense_slot: '7258894407' }, true),
+      ),
+    )
+    expect(google).toMatchObject({
+      adsense_slot: '7258894407',
+      placement: 'top',
+      click_url: '',
+    })
+    expect(google).not.toHaveProperty('html_code')
+    const own = JSON.parse(JSON.stringify(adBody(banner, true)))
+    expect(own).toMatchObject({
+      html_code: '<b>ours</b>',
+      click_url: 'https://ours.example',
+    })
+    expect(own).not.toHaveProperty('adsense_slot')
+  })
+
   it('writes an event with v1 names', () => {
     expect(
       eventBody(

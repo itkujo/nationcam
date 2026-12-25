@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import type { State, Sublocation, Video } from '@/lib/types'
 import type { WallCamera } from '@/lib/homeWall'
+import BannerSlot, { IN_PAGE_SLOT } from '@/components/BannerSlot'
 import {
   fetchLightning,
   fetchStates,
@@ -125,12 +126,14 @@ function HomePage() {
           }
         }
       />
+      <BannerSlot placement="top" className={`measure pt-8 ${IN_PAGE_SLOT}`} />
       <RevenueLanes />
       <MostWatchedSection
         videos={popularVideos}
         states={states}
         sublocations={sublocations}
       />
+      <BannerSlot placement="inline" className={`measure ${IN_PAGE_SLOT}`} />
       <StateIndex states={states} />
       <FAQSection />
     </div>
