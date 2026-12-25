@@ -339,7 +339,7 @@ ALTER TABLE ads ADD CONSTRAINT ads_type_check CHECK (type IN ('preroll_video', '
 ALTER TABLE ads DROP CONSTRAINT IF EXISTS ads_type_fields;
 ALTER TABLE ads ADD CONSTRAINT ads_type_fields CHECK (
   (type = 'preroll_video' AND video_url <> '')
-  OR (type = 'banner_html' AND html_code <> '' AND placement IN ('left', 'right', 'mobile'))
+  OR (type = 'banner_html' AND html_code <> '' AND placement IN ('left', 'right', 'mobile', 'top', 'inline'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_ads_type ON ads(type);

@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { Sublocation } from '@/lib/types'
+import BannerSlot, { IN_PAGE_SLOT } from '@/components/BannerSlot'
 import {
   fetchStateBySlug,
   fetchSublocationsByState,
@@ -153,6 +154,11 @@ function StatePage() {
             }
             rail={locationsList}
           >
+            <BannerSlot
+              placement="top"
+              stateId={state.state_id}
+              className={`mt-6 ${IN_PAGE_SLOT}`}
+            />
             {/* ── Every camera in the state, grouped by location ── */}
             <section
               className="mt-8 first:mt-0"

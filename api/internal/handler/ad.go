@@ -52,7 +52,7 @@ func AdsNext(pool *pgxpool.Pool, c *cache.Cache) http.HandlerFunc {
 // AdsBanner handles GET /ads/banner — returns the banner (HTML creative) to render
 // for a page slot, or 204 when nothing is sold. The page scope is whatever context
 // the caller has: video_id (camera page), sublocation_id, state_id, or none (home
-// → house/global). placement selects the slot (left|right|mobile); omit it to match
+// → house/global). placement selects the slot (left|right|top|inline|mobile); omit it to match
 // any. Same override→ladder resolution as video, on banner_html ads only.
 func AdsBanner(pool *pgxpool.Pool, c *cache.Cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -69,8 +69,8 @@ func AdsBanner(pool *pgxpool.Pool, c *cache.Cache) http.HandlerFunc {
 			return
 		}
 		placement := r.URL.Query().Get("placement")
-		if placement != "" && placement != "left" && placement != "right" && placement != "mobile" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "placement must be left, right or mobile"})
+		if placement != "" && !apiv1.ValidAdPlacement(placement) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "placement must be left, right, top, inline or mobile"})
 			return
 		}
 
@@ -344,8 +344,8 @@ func (req *adRequest) validate() string {
 		if req.HTMLCode == "" {
 			return "html_code is required for a banner_html ad"
 		}
-		if req.Placement != "left" && req.Placement != "right" && req.Placement != "mobile" {
-			return "placement must be left, right or mobile for a banner_html ad"
+		if !apiv1.ValidAdPlacement(req.Placement) {
+			return "placement must be left, right, top, inline or mobile for a banner_html ad"
 		}
 		req.VideoURL = ""
 	default:

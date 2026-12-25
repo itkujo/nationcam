@@ -112,6 +112,7 @@ import type {
   WeatherDayRulesAnswer,
   WeatherDays,
 } from '@/lib/types'
+import { isAdPlacement } from '@/lib/adPlacements'
 
 /* ════════════════════════════════════════════════
    v1 shapes → the app's own types, and the app's form
@@ -864,7 +865,7 @@ export function toEvent(e: V1Event): EventItem {
 }
 
 function placement(p: string | undefined): AdPlacement | '' {
-  return p === 'left' || p === 'right' || p === 'mobile' ? p : ''
+  return isAdPlacement(p) ? p : ''
 }
 
 export function toServedAd(a: V1ServedAd): ServedAd {
@@ -890,6 +891,7 @@ export function toAd(a: V1StaffAd): Ad {
     type: a.type,
     video_url: a.video_url,
     html_code: a.html_code,
+    adsense_slot: a.adsense_slot ?? '',
     click_url: a.click_url,
     placement: placement(a.placement),
     weight: a.weight,
@@ -1112,10 +1114,13 @@ export function adBody(input: AdInput, edit: boolean) {
     name: input.name,
     type: input.type,
     video_url: input.video_url,
-    html_code: input.html_code,
-    click_url: input.click_url,
-    // '' is "no placement" in the form; v1 takes left, right or mobile, and
-    // drops the field for a pre-roll.
+    // A Google ad sends its unit id and no creative: the API writes the
+    // creative for the placement, and refuses the two together.
+    html_code: input.adsense_slot ? undefined : input.html_code,
+    adsense_slot: input.adsense_slot || undefined,
+    click_url: input.adsense_slot ? '' : input.click_url,
+    // '' is "no placement" in the form; v1 takes a banner slot, and drops
+    // the field for a pre-roll.
     placement: input.placement === '' ? undefined : input.placement,
     weight: input.weight,
     starts_at: input.starts_at,

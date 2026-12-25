@@ -296,6 +296,7 @@ export interface V1StaffAd {
   type: AdType
   video_url: string
   html_code: string
+  adsense_slot?: string
   click_url: string
   placement: string
   weight: number

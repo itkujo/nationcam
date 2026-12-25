@@ -19,6 +19,12 @@ interface BannerSlotProps {
 }
 
 /**
+ * The `top` and `inline` slots: a strip centred in the column it sits in.
+ * Each page adds its own spacing. Nothing is rendered when no ad is sold.
+ */
+export const IN_PAGE_SLOT = 'flex w-full justify-center'
+
+/**
  * True when pasted unit code asks for its own ad (`adsbygoogle.push`), as
  * AdSense's snippet does. A second push for the same unit is refused by the
  * library with an error, so `injectCreative` only adds one when this is false.
@@ -168,9 +174,18 @@ export default function BannerSlot({
   const isAdSense = /adsbygoogle/i.test(ad.html_code)
   // A responsive unit takes the width of its box, and a box centred in a flex
   // row has none of its own: without `w-full` the unit is 0px wide and the
-  // network refuses it ("No slot size for availableWidth=0").
+  // network refuses it ("No slot size for availableWidth=0"). A fixed-size
+  // unit is centred in it. Our own creative is kept inside the column, and
+  // an image in it scales down on a narrow screen.
   const creative = (
-    <div ref={hostRef} className={isAdSense ? 'w-full' : undefined} />
+    <div
+      ref={hostRef}
+      className={
+        isAdSense
+          ? 'w-full text-center'
+          : 'max-w-full [&_img]:h-auto [&_img]:max-w-full'
+      }
+    />
   )
 
   return (

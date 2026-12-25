@@ -341,7 +341,7 @@ type AdQuery struct {
 	CameraID   *int32
 	LocationID *int32
 	StateID    *int32
-	Placement  string // banners only: left, right, mobile, or "" for any
+	Placement  string // banners only: one of AdPlacements, or "" for any
 }
 
 // Ad is an advertisement to show.
@@ -379,7 +379,7 @@ type nextAdInput struct {
 }
 
 type bannerAdInput struct {
-	Placement  string `query:"placement" enum:"left,right,mobile" doc:"The slot to fill; leave out for any"`
+	Placement  string `query:"placement" enum:"left,right,top,inline,mobile" doc:"The slot to fill; leave out for any"`
 	CameraID   int32  `query:"camera_id" minimum:"1" doc:"The camera the page is about, if it is a camera page"`
 	LocationID int32  `query:"location_id" minimum:"1" doc:"The location the page is about"`
 	StateID    int32  `query:"state_id" minimum:"1" doc:"The state the page is about"`

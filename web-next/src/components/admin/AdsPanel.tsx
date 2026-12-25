@@ -50,6 +50,12 @@ import {
 } from '@/components/dashboardUi'
 import { createAd, deleteAd, updateAd } from '@/lib/api'
 import {
+  AD_PLACEMENTS,
+  adPlacementSpec,
+  adSenseSlotFrom,
+  adPlacementLabel as placementLabel,
+} from '@/lib/adPlacements'
+import {
   AD_FILTERS,
   adDisplayDomain,
   adFilterCounts,
@@ -65,7 +71,15 @@ import { formatCtr, formatSponsorReport } from '@/lib/analytics'
 
 const AD_TYPE_OPTIONS = [
   { value: 'preroll_video', label: 'Pre-roll video' },
-  { value: 'banner_html', label: 'Banner (HTML)' },
+  { value: 'banner_html', label: 'Banner' },
+]
+
+/** Whose creative a banner shows: Google's, or one we wrote. */
+type BannerSource = 'google' | 'html'
+
+const BANNER_SOURCE_OPTIONS = [
+  { value: 'google', label: 'Google ad (AdSense)' },
+  { value: 'html', label: 'Our own HTML' },
 ]
 
 const SCOPE_OPTIONS = [
@@ -75,11 +89,10 @@ const SCOPE_OPTIONS = [
   { value: 'house', label: 'House (global)' },
 ]
 
-const PLACEMENT_OPTIONS = [
-  { value: 'left', label: 'Left rail' },
-  { value: 'right', label: 'Right rail' },
-  { value: 'mobile', label: 'Mobile' },
-]
+const PLACEMENT_OPTIONS = AD_PLACEMENTS.map((p) => ({
+  value: p.value,
+  label: p.label,
+}))
 
 // One flat form model for both the create form and the edit modal. Weight is
 // kept as a string so the number input can be temporarily empty; scope is a
@@ -90,6 +103,9 @@ type AdFormState = {
   name: string
   type: AdType
   videoUrl: string
+  source: BannerSource
+  /** What was typed for a Google ad: the unit id, or the pasted unit code. */
+  adsenseSlot: string
   htmlCode: string
   clickUrl: string
   placement: AdPlacement
@@ -110,6 +126,8 @@ function emptyAdForm(): AdFormState {
     name: '',
     type: 'preroll_video',
     videoUrl: '',
+    source: 'google',
+    adsenseSlot: '',
     htmlCode: '',
     clickUrl: '',
     placement: 'left',
@@ -153,7 +171,11 @@ function adToForm(
     name: ad.name,
     type: ad.type,
     videoUrl: ad.video_url,
-    htmlCode: ad.html_code,
+    // A banner that is not a Google ad opens as our own HTML; a pre-roll
+    // switched to a banner starts as a Google ad, like a new one.
+    source: ad.type === 'banner_html' && !ad.adsense_slot ? 'html' : 'google',
+    adsenseSlot: ad.adsense_slot,
+    htmlCode: ad.adsense_slot ? '' : ad.html_code,
     clickUrl: ad.click_url,
     placement: ad.placement || 'left',
     weight: String(ad.weight),
@@ -172,7 +194,10 @@ function validateAd(form: AdFormState): string | null {
   if (!form.name.trim()) return 'Name is required.'
   if (form.type === 'preroll_video' && !form.videoUrl.trim())
     return 'Video URL is required for a pre-roll ad.'
-  if (form.type === 'banner_html' && !form.htmlCode.trim())
+  if (form.type === 'banner_html' && form.source === 'google') {
+    if (!adSenseSlotFrom(form.adsenseSlot))
+      return 'Enter the AdSense ad unit ID (the number after data-ad-slot), or paste the unit code.'
+  } else if (form.type === 'banner_html' && !form.htmlCode.trim())
     return 'Banner HTML is required.'
   if (form.scopeKind === 'state' && form.stateId === '')
     return 'Select a state.'
@@ -184,12 +209,14 @@ function validateAd(form: AdFormState): string | null {
 }
 
 function buildAdInput(form: AdFormState): AdInput {
+  const google = form.type === 'banner_html' && form.source === 'google'
   return {
     name: form.name.trim(),
     type: form.type,
     video_url: form.type === 'preroll_video' ? form.videoUrl.trim() : '',
-    html_code: form.type === 'banner_html' ? form.htmlCode : '',
-    click_url: form.clickUrl.trim(),
+    html_code: form.type === 'banner_html' && !google ? form.htmlCode : '',
+    adsense_slot: google ? adSenseSlotFrom(form.adsenseSlot) : undefined,
+    click_url: google ? '' : form.clickUrl.trim(),
     placement: form.type === 'banner_html' ? form.placement : '',
     weight: Math.max(1, parseInt(form.weight, 10) || 1),
     starts_at: toISO(form.startsAt),
@@ -504,6 +531,7 @@ function AdFields({
 }) {
   const filteredSubs = sublocations.filter((s) => s.state_id === form.stateId)
   const filteredVideos = videos.filter((v) => v.state_id === form.stateId)
+  const google = form.type === 'banner_html' && form.source === 'google'
 
   return (
     <div className="space-y-4">
@@ -531,33 +559,22 @@ function AdFields({
           placeholder="https://cdn.example.com/ad.mp4"
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-[1fr_11rem]">
-          <Field label="Banner HTML / AdSense code">
-            <Textarea
-              value={form.htmlCode}
-              onChange={(e) => update({ htmlCode: e.target.value })}
-              rows={5}
-              spellCheck={false}
-              placeholder="<script async src=...></script>"
-              className="font-mono text-xs"
-            />
-          </Field>
-          <SelectField
-            label="Placement"
-            options={PLACEMENT_OPTIONS}
-            selectedValue={form.placement}
-            onSelect={(v) => update({ placement: v as AdPlacement })}
-          />
-        </div>
+        <BannerFields form={form} update={update} />
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField
-          label="Click-through URL"
-          value={form.clickUrl}
-          onChange={(v) => update({ clickUrl: v })}
-          placeholder="https://advertiser.example.com"
-        />
+        {google ? (
+          <p className="mb-0 self-end text-xs leading-relaxed text-subtext0">
+            No click-through URL: Google records and routes its own clicks.
+          </p>
+        ) : (
+          <FormField
+            label="Click-through URL"
+            value={form.clickUrl}
+            onChange={(v) => update({ clickUrl: v })}
+            placeholder="https://advertiser.example.com"
+          />
+        )}
         <Field label="Weight">
           <Input
             type="number"
@@ -658,6 +675,96 @@ function AdFields({
   )
 }
 
+/* ──── Banner fields: where it goes, whose creative, what fits ──── */
+
+function BannerFields({
+  form,
+  update,
+}: {
+  form: AdFormState
+  update: (patch: Partial<AdFormState>) => void
+}) {
+  const spec = adPlacementSpec(form.placement)
+  const google = form.source === 'google'
+  const slot = adSenseSlotFrom(form.adsenseSlot)
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label="Placement"
+          options={PLACEMENT_OPTIONS}
+          selectedValue={form.placement}
+          onSelect={(v) => update({ placement: v as AdPlacement })}
+        />
+        <SelectField
+          label="Creative"
+          options={BANNER_SOURCE_OPTIONS}
+          selectedValue={form.source}
+          onSelect={(v) => update({ source: v as BannerSource })}
+        />
+      </div>
+
+      {spec && (
+        <dl className="m-0 grid gap-x-4 gap-y-1.5 rounded-[2px] border border-border bg-surface0 px-4 py-3 text-xs leading-relaxed sm:grid-cols-[7rem_1fr]">
+          <dt className="font-mono tracking-[0.06em] text-subtext0 uppercase">
+            Where
+          </dt>
+          <dd className="m-0 text-subtext1">{spec.where}</dd>
+          <dt className="font-mono tracking-[0.06em] text-subtext0 uppercase">
+            Desktop
+          </dt>
+          <dd className="m-0 text-text">{spec.desktop}</dd>
+          <dt className="font-mono tracking-[0.06em] text-subtext0 uppercase">
+            Phone
+          </dt>
+          <dd className="m-0 text-text">{spec.phone}</dd>
+          <dt className="font-mono tracking-[0.06em] text-subtext0 uppercase">
+            {google ? 'Google ad' : 'Our creative'}
+          </dt>
+          <dd className="m-0 text-subtext1">
+            {google ? spec.google : spec.ownHtml}
+          </dd>
+        </dl>
+      )}
+
+      {google ? (
+        <Field label="AdSense ad unit ID">
+          <Input
+            value={form.adsenseSlot}
+            onChange={(e) => update({ adsenseSlot: e.target.value })}
+            spellCheck={false}
+            placeholder="7258894407, or paste the unit code from AdSense"
+            className="font-mono text-xs"
+          />
+          <p className="mt-1.5 mb-0 text-xs leading-relaxed text-subtext0">
+            {slot
+              ? `Unit ${slot}. The ad code is written for this placement when you save, so nothing else is needed.`
+              : 'In AdSense: Ads, By ad unit, Display ads. The ID is the number after data-ad-slot. Any display unit works in any placement.'}
+          </p>
+        </Field>
+      ) : (
+        <Field label="Banner HTML">
+          <Textarea
+            value={form.htmlCode}
+            onChange={(e) => update({ htmlCode: e.target.value })}
+            rows={5}
+            spellCheck={false}
+            placeholder={
+              '<img src="https://..." alt="..." width="728" height="90">'
+            }
+            className="font-mono text-xs"
+          />
+          <p className="mt-1.5 mb-0 text-xs leading-relaxed text-subtext0">
+            Shown as written. With a click-through URL below, the whole creative
+            links to it and clicks are counted. An image is scaled down to fit a
+            narrow screen.
+          </p>
+        </Field>
+      )}
+    </div>
+  )
+}
+
 /* ──── Ad Row ──── */
 
 function adScopeLabel(ad: Ad): { label: string; icon: typeof Film } {
@@ -687,17 +794,11 @@ function adWindowLabel(ad: Ad): string {
   return 'Always'
 }
 
-const PLACEMENT_LABELS: Record<string, string> = {
-  left: 'Left rail',
-  right: 'Right rail',
-  mobile: 'Mobile',
-}
-
 /** Where the ad runs, in a sponsor's words: "House · Right rail". */
 function adPlacementLabel(ad: Ad): string {
   const scope = adScopeLabel(ad).label
   return ad.type === 'banner_html' && ad.placement
-    ? `${scope} · ${PLACEMENT_LABELS[ad.placement] ?? ad.placement}`
+    ? `${scope} · ${placementLabel(ad.placement)}`
     : `${scope} · Pre-roll`
 }
 
@@ -770,7 +871,12 @@ function AdRow({
             </span>
             {isBanner && ad.placement && (
               <span className="inline-flex shrink-0 items-center rounded bg-surface2 px-1.5 py-px font-mono text-[11px] text-subtext1">
-                {PLACEMENT_LABELS[ad.placement] ?? ad.placement}
+                {placementLabel(ad.placement)}
+              </span>
+            )}
+            {isBanner && (
+              <span className="inline-flex shrink-0 items-center rounded bg-surface2 px-1.5 py-px font-mono text-[11px] text-subtext1">
+                {ad.adsense_slot ? 'Google' : 'Own HTML'}
               </span>
             )}
             {domain && (

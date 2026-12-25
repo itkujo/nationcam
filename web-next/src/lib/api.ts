@@ -9,6 +9,7 @@ import type {
   AccountStorage,
   Ad,
   AdInput,
+  AdPlacement,
   AdminAccount,
   AdminPost,
   AdminRolesResponse,
@@ -1031,7 +1032,7 @@ export function fetchNextAd(videoId: number): Promise<ServedAd | null> {
 }
 
 export function fetchBannerAd(scope: {
-  placement: 'left' | 'right' | 'mobile'
+  placement: AdPlacement
   videoId?: number
   sublocationId?: number
   stateId?: number

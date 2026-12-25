@@ -22,6 +22,7 @@ import type {
   Video,
   Weather,
 } from '@/lib/types'
+import BannerSlot, { IN_PAGE_SLOT } from '@/components/BannerSlot'
 import { SITE_URL, streamPoster } from '@/lib/seo'
 import { hasPoster, isSponsorable } from '@/lib/homeWall'
 import { routePlateFor } from '@/lib/usMap'
@@ -315,6 +316,15 @@ export default function SublocationPage({
             }
             rail={hasVisit && <PlanVisitCard sublocation={sublocation} />}
           >
+            {/* Scoped like the page's other slots: the camera on a camera
+                page, the location on its hub. */}
+            <BannerSlot
+              placement="top"
+              {...(camera
+                ? { videoId: camera.video_id }
+                : { sublocationId: sublocation.sublocation_id })}
+              className={`mt-6 ${IN_PAGE_SLOT}`}
+            />
             {/* ── Camera strip — posters, not players ── */}
             {(videos.length > 1 || !featured) && (
               <section
