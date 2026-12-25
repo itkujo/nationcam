@@ -329,6 +329,9 @@ ALTER TABLE ads ADD COLUMN IF NOT EXISTS html_code   TEXT NOT NULL DEFAULT '';
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS placement   TEXT NOT NULL DEFAULT '';
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS is_override BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE ads ALTER COLUMN video_url SET DEFAULT '';
+-- An archived ad is never served and is left out of the admin list by default.
+-- It is how an ad that has billed (so cannot be deleted) is put away.
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 
 -- Postgres has no ADD CONSTRAINT IF NOT EXISTS, so re-assert with drop-then-add.
 -- ponytail: this re-validates the ads table on every startup; ads is tiny and

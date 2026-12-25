@@ -35,6 +35,7 @@ WITH ctx AS (
   FROM ads a, ctx
   WHERE a.type = @ad_type
     AND a.enabled
+    AND a.archived_at IS NULL
     AND (a.starts_at IS NULL OR a.starts_at <= now())
     AND (a.ends_at IS NULL OR a.ends_at > now())
     AND (@placement::text = '' OR a.placement = @placement::text)
@@ -68,7 +69,7 @@ SELECT * FROM ads WHERE ad_id = $1;
 SELECT a.ad_id, a.name, a.type, a.video_url, a.html_code, a.placement, a.click_url,
        a.weight, a.starts_at, a.ends_at, a.enabled, a.is_override,
        a.state_id, a.sublocation_id, a.video_id, a.created_by,
-       a.created_at, a.updated_at,
+       a.created_at, a.updated_at, a.archived_at,
        COALESCE(st.name, '') AS state_name,
        COALESCE(sub.name, '') AS sublocation_name,
        COALESCE(v.title, '') AS video_title,
@@ -96,6 +97,12 @@ UPDATE ads SET name = $2, type = $3, video_url = $4, html_code = $5, placement =
                state_id = $13, sublocation_id = $14, video_id = $15
 WHERE ad_id = $1
 RETURNING *;
+
+-- SetAdArchived puts an ad away or brings it back. Archiving twice keeps the
+-- first time.
+-- name: SetAdArchived :exec
+UPDATE ads SET archived_at = CASE WHEN @archived::bool THEN COALESCE(archived_at, now()) END
+WHERE ad_id = @ad_id;
 
 -- name: DeleteAd :exec
 DELETE FROM ads WHERE ad_id = $1;

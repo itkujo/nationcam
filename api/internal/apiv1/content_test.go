@@ -86,6 +86,18 @@ func (f *fakeStore) UpdateAd(_ context.Context, a db.UpdateAdParams) (db.Ad, err
 	return db.Ad{}, pgx.ErrNoRows
 }
 
+func (f *fakeStore) SetAdArchived(_ context.Context, a db.SetAdArchivedParams) error {
+	for i := range f.con.ads {
+		if r := &f.con.ads[i]; r.AdID == a.AdID {
+			r.ArchivedAt = pgtype.Timestamptz{}
+			if a.Archived {
+				r.ArchivedAt = pgtype.Timestamptz{Time: time.Unix(1800000000, 0), Valid: true}
+			}
+		}
+	}
+	return nil
+}
+
 func (f *fakeStore) DeleteAd(_ context.Context, id int32) error {
 	for i, r := range f.con.ads {
 		if r.AdID == id {
@@ -567,9 +579,21 @@ func TestAds(t *testing.T) {
 
 	// Delete: an ad that billed stays (409); one that did not goes.
 	rec = call(t, h, http.MethodDelete, ad, staff(), nil)
-	if e := decodeError(t, rec); rec.Code != 409 || !strings.Contains(e.Message, "switch it off") {
+	if e := decodeError(t, rec); rec.Code != 409 || !strings.Contains(e.Message, "archive it") {
 		t.Fatalf("delete billed: %d %+v", rec.Code, e)
 	}
+	// Archived: put away with its counts, and brought back as it was.
+	rec = callRaw(t, h, http.MethodPatch, "/v1/staff/ads/2", staff(), `{"archived":true}`)
+	want(t, rec, 200, "archive")
+	if got := decode[StaffAd](t, rec.Body.Bytes()); got.ArchivedAt == nil || !got.Enabled {
+		t.Fatalf("archived = %+v", got)
+	}
+	rec = callRaw(t, h, http.MethodPatch, "/v1/staff/ads/2", staff(), `{"archived":false}`)
+	want(t, rec, 200, "restore")
+	if got := decode[StaffAd](t, rec.Body.Bytes()); got.ArchivedAt != nil {
+		t.Fatalf("restored = %+v", got)
+	}
+	store.flushes()
 	want(t, call(t, h, http.MethodDelete, "/v1/staff/ads/2", staff(), nil), 204, "delete")
 	want(t, call(t, h, http.MethodDelete, "/v1/staff/ads/2", staff(), nil), 404, "delete again")
 	if got := store.flushes(); got != "ads" {

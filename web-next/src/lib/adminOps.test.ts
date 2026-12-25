@@ -223,9 +223,25 @@ describe('ad state and filters', () => {
       preroll: 2,
       banner: 2,
       paused: 3,
+      archived: 0,
     })
     expect(counts.active + counts.paused).toBe(counts.all)
     expect(matchesAdFilter(ads[2], 'paused', NOW)).toBe(true)
+  })
+
+  it('keeps an archived ad under Archived and nowhere else', () => {
+    const live = { ...base, type: 'banner_html' } as const
+    const put = { ...live, archived_at: '2026-12-25T00:00:00Z' }
+    expect(adState(put, NOW)).toBe('archived')
+    expect(adIsRunning(put, NOW)).toBe(false)
+    for (const f of ['all', 'active', 'preroll', 'banner', 'paused'] as const)
+      expect(matchesAdFilter(put, f, NOW)).toBe(false)
+    expect(matchesAdFilter(live, 'all', NOW)).toBe(true)
+    expect(matchesAdFilter(put, 'archived', NOW)).toBe(true)
+    expect(matchesAdFilter(live, 'archived', NOW)).toBe(false)
+    const counts = adFilterCounts([put, live], NOW)
+    expect(counts.archived).toBe(1)
+    expect(counts.all).toBe(1)
   })
 
   // The API's two ad types, as the ads table's CHECK spells them.

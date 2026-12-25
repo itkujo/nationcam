@@ -100,6 +100,7 @@ type Ad struct {
 	HtmlCode      string             `json:"html_code"`
 	Placement     string             `json:"placement"`
 	IsOverride    bool               `json:"is_override"`
+	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
 }
 
 type AdImpression struct {

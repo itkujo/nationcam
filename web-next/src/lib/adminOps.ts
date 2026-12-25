@@ -80,11 +80,13 @@ export interface FleetSnapshot {
   adsRunning: number
 }
 
-/** An ad that is switched on and inside its start/end window at `now`. */
-export function adIsRunning(
-  ad: Pick<Ad, 'enabled' | 'starts_at' | 'ends_at'>,
-  now: number,
-): boolean {
+/** The fields that say whether an ad serves; `archived_at` may be absent. */
+type AdLife = Pick<Ad, 'enabled' | 'starts_at' | 'ends_at'> &
+  Partial<Pick<Ad, 'archived_at'>>
+
+/** An ad that is in use, switched on and inside its start/end window at `now`. */
+export function adIsRunning(ad: AdLife, now: number): boolean {
+  if (ad.archived_at) return false
   if (!ad.enabled) return false
   if (ad.starts_at && Date.parse(ad.starts_at) > now) return false
   if (ad.ends_at && Date.parse(ad.ends_at) <= now) return false
@@ -181,20 +183,20 @@ export function cameraThumbUrls(
 
 /* ──── Ads list: state, filter pills, click destination ──── */
 
-export type AdState = 'running' | 'scheduled' | 'ended' | 'paused'
+export type AdState = 'running' | 'scheduled' | 'ended' | 'paused' | 'archived'
 
-/** Where an ad is in its life at `now`: switched off wins over its window. */
-export function adState(
-  ad: Pick<Ad, 'enabled' | 'starts_at' | 'ends_at'>,
-  now: number,
-): AdState {
+/** Where an ad is in its life at `now`: archived wins over switched off,
+ *  which wins over its window. */
+export function adState(ad: AdLife, now: number): AdState {
+  if (ad.archived_at) return 'archived'
   if (!ad.enabled) return 'paused'
   if (ad.starts_at && Date.parse(ad.starts_at) > now) return 'scheduled'
   if (ad.ends_at && Date.parse(ad.ends_at) <= now) return 'ended'
   return 'running'
 }
 
-export type AdFilter = 'all' | 'active' | 'preroll' | 'banner' | 'paused'
+export type AdFilter =
+  'all' | 'active' | 'preroll' | 'banner' | 'paused' | 'archived'
 
 export const AD_FILTERS: Array<{ value: AdFilter; label: string }> = [
   { value: 'all', label: 'All' },
@@ -202,16 +204,20 @@ export const AD_FILTERS: Array<{ value: AdFilter; label: string }> = [
   { value: 'preroll', label: 'Pre-roll' },
   { value: 'banner', label: 'Banners' },
   { value: 'paused', label: 'Paused' },
+  { value: 'archived', label: 'Archived' },
 ]
 
-type FilterableAd = Pick<Ad, 'enabled' | 'starts_at' | 'ends_at' | 'type'>
+type FilterableAd = AdLife & Pick<Ad, 'type'>
 
-/** "Paused" is every ad not serving now: switched off, not started, or over. */
+/** An archived ad is under Archived and nowhere else, All included. "Paused"
+ *  is every other ad not serving now: switched off, not started, or over. */
 export function matchesAdFilter(
   ad: FilterableAd,
   filter: AdFilter,
   now: number,
 ): boolean {
+  if (filter === 'archived') return Boolean(ad.archived_at)
+  if (ad.archived_at) return false
   switch (filter) {
     case 'all':
       return true
@@ -230,7 +236,14 @@ export function adFilterCounts(
   ads: Array<FilterableAd>,
   now: number,
 ): Record<AdFilter, number> {
-  const counts = { all: 0, active: 0, preroll: 0, banner: 0, paused: 0 }
+  const counts = {
+    all: 0,
+    active: 0,
+    preroll: 0,
+    banner: 0,
+    paused: 0,
+    archived: 0,
+  }
   for (const a of ads)
     for (const f of AD_FILTERS)
       if (matchesAdFilter(a, f.value, now)) counts[f.value]++

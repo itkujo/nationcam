@@ -175,6 +175,7 @@ type Store interface {
 	CreateAd(ctx context.Context, arg db.CreateAdParams) (db.Ad, error)
 	UpdateAd(ctx context.Context, arg db.UpdateAdParams) (db.Ad, error)
 	DeleteAd(ctx context.Context, adID int32) error
+	SetAdArchived(ctx context.Context, arg db.SetAdArchivedParams) error
 	ListAllPosts(ctx context.Context) ([]db.ListAllPostsRow, error)
 	CreatePost(ctx context.Context, arg db.CreatePostParams) (db.Post, error)
 	UpdatePost(ctx context.Context, arg db.UpdatePostParams) (db.Post, error)
